@@ -1,3 +1,4 @@
+[README.md](https://github.com/user-attachments/files/35575630/README.md)
 <div align="center">
 
 <img src="resources/icons/opentem-256.png" width="120" alt="OpenTEM logo">
@@ -10,6 +11,7 @@
 ![Platforms: Linux | macOS](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS-3a3a3e)
 ![C++20 / Qt 6](https://img.shields.io/badge/C%2B%2B20-Qt%206%20%C2%B7%20OpenGL%20%C2%B7%20OpenMP-3a3a3e)
 ![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-f2a65a)
+[![DOI](https://img.shields.io/badge/DOI-10.5281/zenodo.24593252-1682d4)](https://doi.org/10.5281/zenodo.24593252)
 
 [Features](#features) · [Screenshots](#screenshots) · [Install](#install) · [Documentation](#documentation) · [Benchmarks](#benchmarks) · [How to cite](#how-to-cite)
 
@@ -128,10 +130,22 @@ for 4D-STEM.
 | `tools/` | Benchmark scoring, data generators, banner |
 
 ## How to cite
-If OpenTEM helps your work, please cite it ([CITATION.cff](CITATION.cff)):
+If OpenTEM helps your work, please cite the Zenodo record ([CITATION.cff](CITATION.cff); GitHub's "Cite this repository" button gives APA and BibTeX):
 
-> M. A. Tunes and M. Hasenburger, *OpenTEM: an open-source, native platform for fast and reproducible analysis of
-> electron-microscopy data*, version 0.1.0 (2026).
+> Tunes, M. A., & Hasenburger, M. (2026). *OpenTEM: an open-source, native platform for fast and reproducible analysis of
+> electron-microscopy data* (Version 0.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24593252
+
+```bibtex
+@software{Tunes_OpenTEM_2026,
+  author    = {Tunes, Matheus A. and Hasenburger, Martin},
+  title     = {{OpenTEM: an open-source, native platform for fast and reproducible analysis of electron-microscopy data}},
+  year      = {2026},
+  version   = {0.1.0},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24593252},
+  url       = {https://doi.org/10.5281/zenodo.24593252}
+}
+```
 
 If you use the DPC segmentation, please also cite Tunes et al., *Small Methods* (2026),
 doi:[10.1002/smtd.70743](https://doi.org/10.1002/smtd.70743).
