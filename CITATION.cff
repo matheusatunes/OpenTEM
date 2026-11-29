@@ -1,10 +1,16 @@
 cff-version: 1.2.0
-message: "If you use OpenTEM, please cite it as below."
+message: "If you use OpenTEM, please cite the Zenodo record below."
 title: "OpenTEM: an open-source, native platform for fast and reproducible analysis of electron-microscopy data"
 version: 0.1.0
 date-released: 2026-11-27
 license: GPL-3.0-or-later
 type: software
+doi: "10.5281/zenodo.24593252"
+url: "https://doi.org/10.5281/zenodo.24593252"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24593252"
+    description: "Zenodo archive of OpenTEM 0.1.0"
 authors:
   - family-names: Tunes
     given-names: Matheus A.
