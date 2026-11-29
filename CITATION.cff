@@ -1,0 +1,50 @@
+cff-version: 1.2.0
+message: "If you use OpenTEM, please cite it as below."
+title: "OpenTEM: an open-source, native platform for fast and reproducible analysis of electron-microscopy data"
+version: 0.1.0
+date-released: 2026-11-27
+license: GPL-3.0-or-later
+type: software
+authors:
+  - family-names: Tunes
+    given-names: Matheus A.
+    orcid: "https://orcid.org/0000-0002-5988-5363"
+    affiliation: "Montanuniversität Leoben, Chair of Nonferrous Metallurgy, [X-MAT]"
+  - family-names: Hasenburger
+    given-names: Martin
+    orcid: "https://orcid.org/0009-0000-9027-5558"
+    affiliation: "Montanuniversität Leoben, Chair of Nonferrous Metallurgy, [X-MAT]"
+keywords:
+  - transmission electron microscopy
+  - scanning transmission electron microscopy
+  - 4D-STEM
+  - precession electron diffraction
+  - EDX
+  - differential phase contrast
+  - electron diffraction indexing
+  - in situ TEM
+  - image analysis
+  - grain size
+references:
+  - type: article
+    title: "Unlocking nanoscale microstructural detail in aluminum alloys through differential phase contrast segmentation in STEM"
+    authors:
+      - family-names: Tunes
+        given-names: Matheus A.
+      - family-names: Hasenburger
+        given-names: Martin
+      - family-names: Daniel
+        given-names: Rostislav
+      - family-names: Prada-Ramirez
+        given-names: Oscar M.
+      - family-names: Aster
+        given-names: Philip
+      - family-names: Samberger
+        given-names: Sebastian
+      - family-names: Kremmer
+        given-names: Thomas M.
+      - family-names: Österreicher
+        given-names: Johannes A.
+    journal: "Small Methods"
+    year: 2026
+    doi: "10.1002/smtd.70743"

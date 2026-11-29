@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/35575307/README.md)
 <div align="center">
 
 <img src="resources/icons/opentem-256.png" width="120" alt="OpenTEM logo">
