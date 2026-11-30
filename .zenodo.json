@@ -1,0 +1,50 @@
+{
+  "title": "OpenTEM: an open-source, native platform for fast and reproducible analysis of electron-microscopy data",
+  "upload_type": "software",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "access_right": "open",
+  "description": "<p>Modern (scanning) transmission electron microscopes produce images, spectrum images, diffraction patterns, movies and four-dimensional datasets faster than they can be analysed. Yet the software used to read and analyse these data is mostly proprietary, tied to one operating system and to licence keys, and its algorithms are hidden from the scientists who rely on them. OpenTEM is a free, open-source (GPL-3.0-or-later) desktop program, written natively in C++20 with Qt 6, OpenGL and OpenMP. It runs on Linux and macOS and reads Velox .emd, Gatan .dm3/.dm4, NanoMegas .blo, Quantum Detectors Merlin .mib and Dectris ARINA HDF5 data directly. Beyond fast image display and more than 40 live, re-editable processing operations, it provides workspaces for:<br>• EDX spectrum imaging with standardless quantification;<br>• differential phase contrast with field-direction segmentation;<br>• SAED spot and ring indexing against CIF structures, the Crystallography Open Database and curated phase packs;<br>• in situ heating movies synchronised with heating logs;<br>• 4D-STEM/SPED virtual imaging, strain and matrix-aware phase and orientation mapping;<br>• size statistics of bubbles, voids, precipitates and grains following ASTM E112.</p><p>On the public benchmark of Thronsen et al. (2024), OpenTEM maps 360 000 precession diffraction patterns of an Al–Cu–Li alloy in about ten seconds on a desktop computer, and agrees with the published ground truth at 98.4 % of positions. A 4096 × 4096 micrograph of helium bubbles is segmented and measured in under a second. OpenTEM follows a simple philosophy: your data, your machine, your code. Every result is exported with the parameters that produced it, limits are stated rather than hidden, and the source is open to inspection, correction and extension by the community it serves.</p>",
+  "creators": [
+    {
+      "name": "Tunes, Matheus A.",
+      "orcid": "0000-0002-5988-5363",
+      "affiliation": "Montanuniversität Leoben, Chair of Nonferrous Metallurgy, [X-MAT]"
+    },
+    {
+      "name": "Hasenburger, Martin",
+      "orcid": "0009-0000-9027-5558",
+      "affiliation": "Montanuniversität Leoben, Chair of Nonferrous Metallurgy, [X-MAT]"
+    }
+  ],
+  "keywords": [
+    "transmission electron microscopy",
+    "STEM",
+    "4D-STEM",
+    "precession electron diffraction",
+    "EDX",
+    "differential phase contrast",
+    "electron diffraction",
+    "in situ TEM",
+    "image analysis",
+    "ASTM E112"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.1002/smtd.70743",
+      "relation": "isReferencedBy",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.1016/j.ultramic.2023.113861",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.6645396",
+      "relation": "references",
+      "scheme": "doi"
+    }
+  ],
+  "notes": "Developed with the assistance of Claude Opus 5.5 (Anthropic)."
+}

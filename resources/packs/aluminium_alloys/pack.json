@@ -1,0 +1,171 @@
+{
+ "name": "Aluminium alloys",
+ "version": 1,
+ "description": "Hardening precipitates and secondary phases of commercial aluminium alloys: 2xxx (θ″, θ′, θ, S, σ), Al-Li (δ′, T1, T_B), 6xxx (β″, β′, U1, U2, β, Q), 7xxx (η′, η and other Mg-Zn phases), crossover alloys (T-phase, Zn- and Al-rich), 5xxx (β, γ), Fe/Mn/Si constituents, dispersoids (Al3Zr, Al3Sc, Al18Mg3Cr2), grain refiners (Al3Ti, TiB2) and oxides. Sources: COD (public domain), idealised models for metastable phases (OpenTEM).",
+ "phases": [
+  {
+   "label": "Al (fcc matrix)",
+   "group": "Matrix and elements",
+   "cod": "4004108"
+  },
+  {
+   "label": "Si (diamond; eutectic Si, 4xxx / cast)",
+   "group": "Matrix and elements",
+   "cod": "4507226"
+  },
+  {
+   "label": "θ″ Al3Cu (GP-II, model)",
+   "group": "2xxx Al-Cu(-Mg)",
+   "file": "theta_dprime_Al3Cu.cif",
+   "key": "BV_theta_dprime_Al3Cu",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "θ′ Al2Cu (model)",
+   "group": "2xxx Al-Cu(-Mg)",
+   "file": "theta_prime_Al2Cu.cif",
+   "key": "BV_theta_prime_Al2Cu",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "θ Al2Cu",
+   "group": "2xxx Al-Cu(-Mg)",
+   "cod": "9012196"
+  },
+  {
+   "label": "S Al2CuMg",
+   "group": "2xxx Al-Cu(-Mg)",
+   "cod": "7222567"
+  },
+  {
+   "label": "δ′ Al3Li (L1₂, model)",
+   "group": "Al-Li (2xxx / 8xxx)",
+   "file": "delta_prime_Al3Li.cif",
+   "key": "BV_delta_prime_Al3Li",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "δ AlLi (B32, model)",
+   "group": "Al-Li (2xxx / 8xxx)",
+   "file": "delta_AlLi_B32.cif",
+   "key": "BV_delta_AlLi_B32",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "β′ Mg9Si5",
+   "group": "6xxx Al-Mg-Si(-Cu)",
+   "cod": "4334343"
+  },
+  {
+   "label": "β Mg2Si",
+   "group": "6xxx Al-Mg-Si(-Cu)",
+   "cod": "1537740"
+  },
+  {
+   "label": "Mg4Zn7",
+   "group": "7xxx Al-Zn-Mg(-Cu)",
+   "cod": "1523102"
+  },
+  {
+   "label": "Mg2Zn11",
+   "group": "7xxx Al-Zn-Mg(-Cu)",
+   "cod": "1522821"
+  },
+  {
+   "label": "Mg21Zn25 (MgZn)",
+   "group": "7xxx Al-Zn-Mg(-Cu)",
+   "cod": "2013036"
+  },
+  {
+   "label": "β Al3Mg2",
+   "group": "5xxx Al-Mg",
+   "cod": "8107722"
+  },
+  {
+   "label": "γ Al12Mg17",
+   "group": "5xxx Al-Mg",
+   "cod": "1576218"
+  },
+  {
+   "label": "θ Al13Fe4 (Al3Fe)",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "1571554"
+  },
+  {
+   "label": "Al7Cu2Fe",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "7223749"
+  },
+  {
+   "label": "β-AlFeSi (Al4.5FeSi)",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "2002891"
+  },
+  {
+   "label": "α_H-AlFeSi (Al8Fe2Si type)",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "2106287"
+  },
+  {
+   "label": "α-Al(Mn,Fe)Si, Mn-rich (Pm-3, a = 12.68 Å)",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "2310366"
+  },
+  {
+   "label": "α-Al(Fe,Mn)Si, Fe-rich (Im-3, a = 12.56 Å)",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "2311008"
+  },
+  {
+   "label": "π Al9FeMg3Si5 (Al8FeMg3Si6 type)",
+   "group": "Fe-, Mn-, Si-bearing constituents",
+   "cod": "2106758"
+  },
+  {
+   "label": "Al3Zr L1₂ (model)",
+   "group": "Dispersoids",
+   "file": "Al3Zr_L12.cif",
+   "key": "BV_Al3Zr_L12",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "Al3Zr D0₂₃",
+   "group": "Dispersoids",
+   "cod": "2100751"
+  },
+  {
+   "label": "Al3Sc L1₂ (model)",
+   "group": "Dispersoids",
+   "file": "Al3Sc_L12.cif",
+   "key": "BV_Al3Sc_L12",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "Al3Ti D0₂₂ (model)",
+   "group": "Grain refiners",
+   "file": "Al3Ti_D022.cif",
+   "key": "BV_Al3Ti_D022",
+   "source": "Model (OpenTEM)"
+  },
+  {
+   "label": "TiB2",
+   "group": "Grain refiners",
+   "cod": "2002799"
+  },
+  {
+   "label": "α-Al2O3 corundum",
+   "group": "Oxides",
+   "cod": "5000092"
+  },
+  {
+   "label": "MgAl2O4 spinel",
+   "group": "Oxides",
+   "cod": "9001364"
+  },
+  {
+   "label": "MgO",
+   "group": "Oxides",
+   "cod": "1000053"
+  }
+ ]
+}

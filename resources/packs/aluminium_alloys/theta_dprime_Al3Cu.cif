@@ -1,0 +1,32 @@
+data_theta_dprime_Al3Cu
+# Gerold, Z. Metallkd. 45 (1954) 599; Wolverton, Acta Mater. 49 (2001) 3129. Single Cu {001} layer + three Al layers; Al(4i) z = 0.235 (layers relaxed towards the Cu plane).
+# Idealised model written for OpenTEM (tools/make_al_metastable_cifs.py): all atoms of the
+# conventional cell are listed, symmetry operator x,y,z only; the space group is for information.
+_chemical_name_common "theta'' Al3Cu (GP-II, metastable)"
+_chemical_formula_sum 'Al3 Cu'
+_symmetry_space_group_name_H-M 'P 4/m m m'
+_cell_length_a 4.0400
+_cell_length_b 4.0400
+_cell_length_c 7.6800
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+x,y,z
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_B_iso_or_equiv
+Cu1 Cu 0.0000 0.0000 0.0000 1.0 0.8
+Cu2 Cu 0.5000 0.5000 0.0000 1.0 0.8
+Al1 Al 0.5000 0.0000 0.2350 1.0 0.8
+Al2 Al 0.0000 0.5000 0.2350 1.0 0.8
+Al3 Al 0.5000 0.0000 0.7650 1.0 0.8
+Al4 Al 0.0000 0.5000 0.7650 1.0 0.8
+Al5 Al 0.0000 0.0000 0.5000 1.0 0.8
+Al6 Al 0.5000 0.5000 0.5000 1.0 0.8

@@ -1,0 +1,28 @@
+data_delta_prime_Al3Li
+# Noble & Thompson, Met. Sci. J. 5 (1971) 114; L1_2 (Cu3Au type).
+# Idealised model written for OpenTEM (tools/make_al_metastable_cifs.py): all atoms of the
+# conventional cell are listed, symmetry operator x,y,z only; the space group is for information.
+_chemical_name_common "delta' Al3Li (L1_2, metastable)"
+_chemical_formula_sum 'Al3 Li'
+_symmetry_space_group_name_H-M 'P m -3 m'
+_cell_length_a 4.0100
+_cell_length_b 4.0100
+_cell_length_c 4.0100
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+x,y,z
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_B_iso_or_equiv
+Li1 Li 0.0000 0.0000 0.0000 1.0 0.8
+Al1 Al 0.5000 0.5000 0.0000 1.0 0.8
+Al2 Al 0.5000 0.0000 0.5000 1.0 0.8
+Al3 Al 0.0000 0.5000 0.5000 1.0 0.8

@@ -2,7 +2,7 @@
 
 OpenTEM is free software under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)). It is built on, links to, or contains material from the third-party works listed below. Each remains under its own licence and belongs to its respective copyright holders. All licences listed are compatible with distribution of OpenTEM under GPL-3.0-or-later.
 
-Trademarks and product names (Velox, Gatan, DigitalMicrograph, NanoMegas, Merlin, Quantum Detectors, Dectris, ARINA, EIGER, Thermo Fisher Scientific, Tableau, IBM, Apple, Google, Material Design, and others) are the property of their owners. Their use in OpenTEM is descriptive only and implies no endorsement or affiliation.
+For trademarks, see the [Trademarks](README.md#trademarks) section of the README.
 
 ---
 
