@@ -1,1 +1,0 @@
-{"mode":"Bubbles / voids","bubbles":{"polarity":0,"sigma_bg":40,"sigma_smooth":2,"thr_method":"Otsu","thr_offset":0.5,"fill_holes":true,"close_radius":1,"split":true,"split_min_dist":6,"exclude_border":true,"min_area_px":30,"min_circularity":0.35,"min_solidity":0.5}}
