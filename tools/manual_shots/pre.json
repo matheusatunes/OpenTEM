@@ -1,1 +1,0 @@
-{"mode":"Precipitates","precipitates":{"polarity":0,"sigma_bg":250,"sigma_smooth":4,"thr_method":"Otsu","thr_offset":0.6,"fill_holes":true,"close_radius":3,"split":false,"exclude_border":true,"min_area_px":500,"min_solidity":0.4},"aspect_cut":2}
