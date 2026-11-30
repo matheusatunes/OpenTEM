@@ -1,0 +1,1 @@
+{"mode":"Grains (ASTM E112)","grains":{"method":"Gradient (Sobel)","dark":true,"smooth":4,"scale":4,"thr_method":"Otsu","thr_offset":-0.8,"close":3,"skeleton":true,"min_area_px":2500,"line_pattern":"Circles (E112 grid)","n_lines":10}}
