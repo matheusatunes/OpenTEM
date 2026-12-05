@@ -151,7 +151,79 @@ static std::vector<double> multiPolyBackground(const std::vector<double>& y, dou
     return bg;
 }
 
-Output quantify(const std::vector<double>& y, double disp, double off, const std::vector<int>& els, const Settings& s) {
+Xray::Line lineFor(int z, const QString& name) {
+    if (!name.isEmpty())
+        for (const auto& l : Xray::lines(z))
+            if (l.name == name) return l;
+    return Xray::mainLine(z);
+}
+
+std::vector<Xray::Line> choosableLines(int z, double e0, double maxKeV, double minWeight) {
+    std::vector<Xray::Line> out;
+    for (QChar sh : {QChar('K'), QChar('L'), QChar('M')}) {
+        std::vector<Xray::Line> fam;
+        for (const auto& l : Xray::lines(z, minWeight))
+            if (!l.name.isEmpty() && l.name[0] == sh && l.energy >= 0.1 && l.energy <= maxKeV && Xray::edgeEnergy(z, l.name) < e0)
+                fam.push_back(l);
+        std::sort(fam.begin(), fam.end(), [](const Xray::Line& a, const Xray::Line& b) { return a.energy < b.energy; });
+        out.insert(out.end(), fam.begin(), fam.end());
+    }
+    return out;
+}
+
+std::vector<Overlap> interferences(int z, const Xray::Line& l, const std::vector<int>& others, double maxKeV, double tol, double minWeight) {
+    std::vector<Overlap> out;
+    if (l.energy <= 0) return out;
+    const double w = Xray::fwhm(l.energy);
+    for (int zo : others) {
+        if (zo == z) continue;
+        Overlap best;  // one entry per interfering element: its closest line
+        for (const auto& o : Xray::lines(zo, minWeight)) {
+            if (o.energy > maxKeV || o.energy < 0.1) continue;
+            const double sep = std::fabs(o.energy - l.energy) / w;
+            if (sep < tol && (best.zOther == 0 || sep < best.sepFwhm)) best = {z, l, zo, o, sep};
+        }
+        if (best.zOther) out.push_back(best);
+    }
+    std::sort(out.begin(), out.end(), [](const Overlap& a, const Overlap& b) { return a.sepFwhm < b.sepFwhm; });
+    return out;
+}
+
+std::vector<Overlap> overlaps(const std::vector<int>& els, const std::vector<QString>& names, double maxKeV, double tol) {
+    std::vector<Overlap> out;
+    for (size_t k = 0; k < els.size(); ++k) {
+        auto v = interferences(els[k], lineFor(els[k], k < names.size() ? names[k] : QString()), els, maxKeV, tol);
+        out.insert(out.end(), v.begin(), v.end());
+    }
+    return out;
+}
+
+QString describe(const Overlap& o) {
+    return QString("%1 %2 %3 keV ↔ %4 %5 %6 keV (%7 FWHM apart)")
+        .arg(Xray::symbol(o.z), Xray::pretty(o.line.name)).arg(o.line.energy, 0, 'f', 3)
+        .arg(Xray::symbol(o.zOther), Xray::pretty(o.other.name)).arg(o.other.energy, 0, 'f', 3).arg(o.sepFwhm, 0, 'f', 2);
+}
+
+QString overlapNote(const std::vector<Overlap>& ovl, bool fit) {
+    if (ovl.empty()) return {};
+    QStringList items;
+    for (const Overlap& o : ovl) {
+        if (items.size() == 4) { items << QString("+%1 more").arg(int(ovl.size()) - 4); break; }
+        items << describe(o);
+    }
+    return QString("⚠ Possible X-ray line overlaps: %1. %2").arg(items.join("; "),
+        fit ? QString("The optimized fit separates overlapping line families, but check the fit against the spectrum.")
+            : QString("Each window counts both lines — choose another line (right-click the element in the periodic table) "
+                      "or switch on the optimized fit (overlap deconvolution)."));
+}
+
+QString noteHtml(const QString& note, const std::vector<Overlap>& ovl, bool fit) {
+    const QString w = overlapNote(ovl, fit);
+    return note.toHtmlEscaped() + (w.isEmpty() ? QString() : "<br><span style='color:#ffb347'>" + w.toHtmlEscaped() + "</span>");
+}
+
+Output quantify(const std::vector<double>& y, double disp, double off, const std::vector<int>& els, const Settings& s,
+                const std::vector<QString>& lineNames) {
     Output out;
     const int n = int(y.size());
     if (n == 0) return out;
@@ -171,8 +243,9 @@ Output quantify(const std::vector<double>& y, double disp, double off, const std
     // ---- intensities
     struct Item { int z; QString line; double energy; bool family; double net, sigma; };
     std::vector<Item> items;
-    for (int z : els) {
-        auto ml = Xray::mainLine(z);
+    for (size_t k = 0; k < els.size(); ++k) {
+        const int z = els[k];
+        auto ml = lineFor(z, k < lineNames.size() ? lineNames[k] : QString());
         if (ml.energy <= 0) continue;
         items.push_back({z, ml.name, ml.energy, s.fit, 0, 0});
     }

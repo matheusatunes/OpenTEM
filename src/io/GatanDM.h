@@ -7,6 +7,7 @@
 // sizes and counts where DM3 uses 4 bytes. Images live in /ImageList/[i]/ImageData
 // {Data, DataType, Dimensions, Calibrations}; entry 0 is usually an RGB thumbnail.
 #include "core/ImageData.h"
+#include "core/Eels.h"
 #include <QImage>
 #include <QString>
 #include <QStringList>
@@ -20,6 +21,7 @@ struct File {
     QStringList notes;            // e.g. "3-D stack of 40 frames: shown as average and first frame"
     int movieFrames = 0;          // > 0: a long stack (movie); only its first frame was read
     std::shared_ptr<const nlohmann::json> tags;  // the whole tag tree
+    QList<Eels::DataPtr> eels;    // EELS spectrum images and spectra (eV axis), full data for the EELS workspace
 };
 
 bool isDmFile(const QString& path);                         // by extension

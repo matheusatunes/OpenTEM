@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Eels.h"
 #include "io/VeloxEmd.h"
 #include <QFutureWatcher>
 #include <QMainWindow>
@@ -57,6 +58,7 @@ private:
         SpectrumPtr sum;
         EdsPtr eds;
         QStringList mapElements;
+        QList<Eels::DataPtr> eels;       // EELS spectrum images / spectra (DM) → EELS workspace
         QString error;
     };
 
@@ -71,6 +73,9 @@ private:
     DpcTab* currentDpc() const;
     SaedTab* currentSaed() const;
     class ParticleTab* currentParticles() const;
+    class EelsTab* currentEels() const;
+    void addEelsTab(Experiment& ex, QList<Eels::DataPtr> data, const QString& source, bool activate);
+    void openEftemDialog();
     void addParticleTab(Experiment& ex, ImagePtr img);
     void openParticleImage(const QString& path);  // PNG / JPG / TIF → particle workspace
     class InSituTab* currentInSitu() const;

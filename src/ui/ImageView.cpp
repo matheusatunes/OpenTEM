@@ -775,6 +775,10 @@ void ImageView::contextMenuEvent(QContextMenuEvent* e) {
     m.addAction("Copy", QKeySequence("Ctrl+C"), this, &ImageView::copyRequested);
     m.addAction("Export...", QKeySequence("Ctrl+E"), this, &ImageView::exportRequested);
     m.addAction("Properties...", QKeySequence("Alt+Return"), this, &ImageView::propertiesRequested);
+    if (m_offerSide) {
+        m.addSeparator();
+        m.addAction("Side view: FFT / filter next to the image (Ctrl+Shift+V)", this, &ImageView::sideViewRequested);
+    }
     if (m_offerSaed && m_img && !m_img->isComplex()) {
         m.addSeparator();
         auto* a = m.addAction(m_img->reciprocal ? "Index as diffraction pattern (SAED)…" : "Index as diffraction pattern (SAED, enter calibration)…",

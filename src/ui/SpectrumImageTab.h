@@ -1,4 +1,6 @@
 #pragma once
+#include <map>
+#include <functional>
 #include <QJsonObject>
 #include "core/ImageData.h"
 #include "core/SpectrumImage.h"
@@ -22,6 +24,8 @@ class QDoubleSpinBox;
 class QButtonGroup;
 class QCheckBox;
 class QLabel;
+class QPushButton;
+class QSplitter;
 
 // EDX spectrum-image workspace: element colour mix, image browser, area
 // spectrum with line markers, quantification and composition profiles.
@@ -32,6 +36,9 @@ public:
     SpectrumImageTab(EdsPtr eds, QList<ImagePtr> references, const QStringList& initialElements, const QString& source, QWidget* parent = nullptr);
 
     ImageView* view() const { return m_view; }
+    ImageView* view2() const { return m_view2; }  // right panel of the split (one map at full size)
+    void setSplit(bool on);
+    void showRight(int tile);
     QString title() const { return "ColorMix (EDX)"; }
     void setLetter(const QString& l) { m_letter = l; }
     QString letter() const { return m_letter; }
@@ -44,6 +51,10 @@ public:
 
     std::set<int> elements() const;
     void setElement(int z, bool on);
+    // X-ray line for an element's map and quantification ("La", …); empty = automatic main line
+    void setElementLine(int z, const QString& line);
+    std::map<int, QString> elementLines() const;  // only elements not on their automatic line
+    double spectrumMaxKeV() const;
     void clearElements();
     void autoIdentify();
 
@@ -114,6 +125,16 @@ private:
     QRect m_areaRoi;
 
     ImageView* m_view;
+    ImageView* m_view2 = nullptr;
+    QWidget* m_panel2 = nullptr;
+    class QComboBox* m_rightCombo = nullptr;
+    QPushButton* m_splitBtn = nullptr;
+    QSplitter* m_viewSplit = nullptr;
+    int m_right = -1;  // tile shown on the right (−1: another tab, m_rightExt)
+    struct ExtPick { QString title; std::function<ImagePtr()> image; std::function<DisplayParams()> display; } m_rightExt;
+    void showRightExt(int k);
+    void updateRight();
+    QString tileName(int i) const;
     QListWidget* m_browser;
     XYPlot* m_spec;
     XYPlot* m_profile;

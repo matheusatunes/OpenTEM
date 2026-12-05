@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use OpenTEM, please cite the Zenodo record below."
 title: "OpenTEM: an open-source, native platform for fast and reproducible analysis of electron-microscopy data"
-version: 0.1.0
-date-released: 2026-11-27
+version: 0.2.0
+date-released: 2026-12-03
 license: GPL-3.0-or-later
 type: software
 doi: "10.5281/zenodo.24593252"

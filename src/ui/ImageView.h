@@ -61,8 +61,10 @@ public:
     void zoomFill();  // "zoom to export view": image fills the window
     // Views sharing a sync group follow each other's zoom/pan when Synchronize Zoom is on.
     void setSyncGroup(QObject* g) { m_syncGroup = g; }
+    QObject* syncGroup() const { return m_syncGroup; }
     void setCrosshair(bool on) { m_crosshair = on; update(); }
-    void setOfferSaed(bool on) { m_offerSaed = on; }  // show "Index as diffraction pattern" in the context menu
+    void setOfferSaed(bool on) { m_offerSaed = on; }
+    void setOfferSideView(bool on) { m_offerSide = on; }  // show "Index as diffraction pattern" in the context menu
     bool crosshair() const { return m_crosshair; }
     static bool s_syncZoom;      // global, like the reference software
     static bool s_interpolate;   // smooth (bilinear) display when magnified
@@ -88,6 +90,7 @@ signals:
     void exportRequested();
     void propertiesRequested();
     void saedRequested();  // right-click › Index as diffraction pattern
+    void sideViewRequested();  // right-click › Side view (image tabs only: setOfferSideView)
 
 protected:
     void initializeGL() override;
@@ -151,6 +154,7 @@ private:
     QLineF m_line;
     QImage m_rgbOverride;
     QObject* m_syncGroup = nullptr;
+    bool m_offerSide = false;
     Overlay m_overlay;
     bool m_crosshair = false;
     QPointF m_cursorScreen{-1, -1};

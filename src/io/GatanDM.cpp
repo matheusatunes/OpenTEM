@@ -478,6 +478,31 @@ std::unique_ptr<File> open(const QString& path, QString* err) {
             img->meta = meta;
             return img;
         };
+        // EELS data (eV axis): kept whole for the EELS workspace
+        const int eAxis = d.size() == 1 ? 0 : 2;
+        const bool eelsTags = itags.contains("EELS") || itags.contains("EELS Spectrometer");
+        auto makeEels = [&](const std::vector<float>& v, int w, int h, int n) {
+            auto e = std::make_shared<Eels::Data>();
+            e->name = name;
+            e->source = QFileInfo(path).fileName();
+            e->w = w; e->h = h; e->n = n;
+            e->d = v;
+            e->de = cal[size_t(eAxis)].scale;
+            e->e0 = -cal[size_t(eAxis)].origin * cal[size_t(eAxis)].scale;
+            if (cal[size_t(eAxis)].units.trimmed() == "keV") { e->de *= 1000; e->e0 *= 1000; }
+            e->lowLoss = e->e0 < 0 && e->energy(n - 1) > 0;
+            if (const json* x = at(itags, {"EELS", "Acquisition", "Is dual acquire low-loss"}); x && x->is_boolean()) e->lowLoss = x->get<bool>() || e->lowLoss;
+            if (name.contains("Inelastic", Qt::CaseInsensitive)) e->lowLoss = false;  // Gatan's ZLP-removed spectrum
+            e->exposure = num(at(itags, {"EELS", "Acquisition", "Exposure (s)"}), 0);
+            double fx = 0;
+            bool rec = false;
+            if (d.size() >= 3 && unitToSI(cal[0].units, fx, rec)) e->scaleX = cal[0].scale * fx;
+            e->meta = meta;
+            e->properties = props;
+            out->eels << e;
+        };
+        if (eelsTags && d.size() == 1 && (cal[0].units.trimmed() == "eV" || cal[0].units.trimmed() == "keV"))
+            makeEels(re, 1, 1, int(d[0]));
         if (d.size() == 1) {  // spectrum (EELS / EDS)
             auto sp = std::make_shared<SpectrumData>();
             sp->counts.assign(re.begin(), re.end());
@@ -512,6 +537,7 @@ std::unique_ptr<File> open(const QString& path, QString* err) {
                         spec[size_t(c)] += v;
                     }
                 out->images << imageFrom(std::move(sum), int(w), int(h), name + " (sum over energy)");
+                if (eelsTags || u2 == "eV") makeEels(re, int(w), int(h), int(n));
                 auto sp = std::make_shared<SpectrumData>();
                 sp->counts = std::move(spec);
                 const double k = u2 == "eV" ? 1e-3 : 1.0;

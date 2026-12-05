@@ -71,7 +71,12 @@ QString formatValue(const Channel& c, double v, int decimals = -1);
 class Movie {
 public:
     ~Movie();
-    static std::unique_ptr<Movie> open(const QString& path, QString* err);
+    // `series`: a Velox image series index; the movie then holds that series and every other series
+    // of the same scan (same size and frame count). -1 = the longest series.
+    static std::unique_ptr<Movie> open(const QString& path, QString* err, int series = -1);
+    // Velox: one image-series index per group of simultaneous series (STEM detectors of one scan;
+    // a TEM camera movie of another size or length is its own group), longest first, ≥ minFrames.
+    static std::vector<int> seriesGroups(const QString& path, int minFrames = 2);
     static bool isMovieFile(const QString& path, int* frames = nullptr);  // ≥ 2 frames
 
     QString path, name, kind;  // kind: "Velox movie", "DM stack", "DM frame folder"
@@ -88,13 +93,21 @@ public:
 
     // Read per-frame time stamps (Velox: ~4 ms / frame). progress(done, total) → false cancels.
     bool loadTimes(const std::function<bool(int, int)>& progress);
-    ImagePtr frame(int k) const;  // thread-safe
+    // Simultaneous detectors of one scan (Velox STEM movies: e.g. BF + DF4 + HAADF). Every listed
+    // series has the same size and frame count, so time stamps, sync and drift are shared. One entry
+    // ("") for DM data. `detector` selects the series frame() reads; jobs pass an explicit index.
+    QStringList detectors;   // detector / camera name of each series (BF, DF4, HAADF, BM-Ceta, OneView …)
+    std::atomic<int> detector{0};
+    int groups = 1;          // groups of series in the file (several → one in situ tab each)
+    QString detectorName(int d = -1) const;
+    ImagePtr frame(int k, int det = -1) const;  // thread-safe
     int frameAt(double t) const;  // nearest frame to movie time t
 
 private:
     Movie() = default;
     std::shared_ptr<VeloxEmd> m_emd;
-    int m_sig = -1;
+    int m_sig = -1;          // series used for the time stamps
+    std::vector<int> m_sigs; // series of each detector
     std::unique_ptr<GatanDM::Stack> m_dm;
     QStringList m_files;  // frame folder
 };
@@ -116,6 +129,8 @@ struct DriftOptions {
     QRect roi;             // region to track (full-resolution px), null = whole frame
     int smooth = 0;        // moving-average half width in frames (0 = none)
     int maxSize = 512;     // correlation size (frames are binned down to this)
+    int detector = -1;     // detector series to track (-1 = the movie's current one)
+    std::function<ImagePtr(const ImagePtr&)> pre;  // optional filtering of every frame before tracking
 };
 // Content displacement of every frame relative to frame f0 (px, full resolution; frames outside
 // [f0, f1] keep the end values). Phase correlation against a key frame that is renewed when the
@@ -132,6 +147,7 @@ struct Label {
     bool show = true;
     QStringList channels{"T"};  // keys of the log channels shown (any log: AXON T/R/I/V/P or your own symbols)
     int time = 1;            // 0 none, 1 heating-log time, 2 video time
+    int timeUnit = 0;        // 0 s, 1 min, 2 h
     bool frame = false;
     int decimals = 0;        // temperature decimals
     int corner = 2;          // as Render::scaleBar: 0 BL, 1 BR, 2 TL, 3 TR, 4 BC, 5 TC, 6 custom

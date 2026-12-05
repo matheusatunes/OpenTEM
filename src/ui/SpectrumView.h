@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <functional>
 #include "core/ImageData.h"
 #include "core/EdsQuant.h"
@@ -29,7 +30,14 @@ public:
     void setData(std::vector<double> x, std::vector<double> y, bool resetView = true);  // single series
     void setSeries(std::vector<Series> s, bool resetView = false);
     void setMarkers(std::vector<Marker> m) { m_markers = std::move(m); update(); }
+    struct Band {  // shaded x window (e.g. EELS background / signal windows)
+        double a, b;
+        QColor color;
+        QString label;
+    };
+    void setBands(std::vector<Band> b) { m_bands = std::move(b); update(); }
     void setLabels(const QString& xl, const QString& yl) { m_xLabel = xl; m_yLabel = yl; update(); }
+    QString xLabel() const { return m_xLabel; }
     void setLogY(bool on) { m_logY = on; update(); }
     bool logY() const { return m_logY; }
     void setFilled(bool on) { m_filled = on; for (auto& s : m_series) s.filled = on; update(); }
@@ -67,6 +75,7 @@ private:
     double ty(double y, double y0, double y1) const;
     std::vector<Series> m_series;
     std::vector<Marker> m_markers;
+    std::vector<Band> m_bands;
     double m_x0 = 0, m_x1 = 1;
     QString m_xLabel, m_yLabel;
     QString m_exportName;
@@ -93,6 +102,9 @@ public:
     XYPlot* plot() const { return m_plot; }
     std::set<int> elements() const { return m_elements; }
     void setElement(int z, bool on);
+    void setElementLine(int z, const QString& line);  // "" = automatic main line
+    std::map<int, QString> elementLines() const { return m_lines; }
+    double spectrumMaxKeV() const;
     void clearElements();
     QStringList autoIdentify();  // returns the symbols found
     const EdsQuant::Settings& quantSettings() const { return m_qs; }
@@ -104,6 +116,7 @@ private:
     void updateMarkers();
     void updateQuant();
     std::set<int> m_elements;
+    std::map<int, QString> m_lines;  // chosen lines (elements on their automatic line are not listed)
     EdsQuant::Settings m_qs, m_qsDefault;
     class QTableWidget* m_table = nullptr;
     class QLabel* m_note = nullptr;

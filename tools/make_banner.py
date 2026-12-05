@@ -32,9 +32,12 @@ shadow = Image.new("RGBA", (shot.width + 120, shot.height + 120), (0, 0, 0, 0))
 ImageDraw.Draw(shadow).rounded_rectangle([60, 70, shot.width + 60, shot.height + 70], 22, fill=(0, 0, 0, 170))
 shadow = shadow.filter(ImageFilter.GaussianBlur(28))
 sx, sy = 1010, 330
-bg.alpha_composite(shadow, (sx - 60, sy - 60))
-bg.paste(shot, (sx, sy), mask)
-d.rounded_rectangle([sx - 1, sy - 1, sx + shot.width, sy + shot.height], 18, outline=(226, 96, 30, 180), width=2)
+if shot.getextrema()[3][0] < 255:  # transparency = a ready-made mosaic (tools/make_banner_mosaic.py): no frame
+    bg.alpha_composite(shot, (sx, sy))
+else:
+    bg.alpha_composite(shadow, (sx - 60, sy - 60))
+    bg.paste(shot, (sx, sy), mask)
+    d.rounded_rectangle([sx - 1, sy - 1, sx + shot.width, sy + shot.height], 18, outline=(226, 96, 30, 180), width=2)
 # what the screenshot shows (optional 6th argument: caption; '|' starts a second, dimmer line)
 if len(sys.argv) > 6:
     cap = sys.argv[6].split("|")
@@ -74,10 +77,20 @@ if saed_p:
 icon = Image.open(icon_p).convert("RGBA").resize((200, 200), Image.LANCZOS)
 bg.alpha_composite(icon, (90, 90))
 d.text((316, 108), "OpenTEM", font=font(F + "Inter-Black.otf", 92), fill=(244, 240, 235))
-d.text((322, 222), "Open-source TEM · STEM · 4D-STEM · EDX · SAED · in situ · particles — Linux & macOS\nfor Velox .emd, Gatan .dm3 / .dm4, NanoMegas .blo and Merlin .mib data", font=font(F + "Inter-Regular.otf", 28), fill=(170, 164, 156), spacing=6)
+# version pill after the title (from CMakeLists.txt, or BANNER_VERSION)
+import re
+_cm = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CMakeLists.txt")).read()
+ver = os.environ.get("BANNER_VERSION") or re.search(r"project\(OpenTEM VERSION ([0-9.]+)", _cm).group(1)
+tx1 = 316 + d.textlength("OpenTEM", font=font(F + "Inter-Black.otf", 92)) + 26
+vf = font(F + "Inter-Bold.otf", 34)
+vt = "v" + ver
+vw = d.textlength(vt, font=vf) + 40
+d.rounded_rectangle([tx1, 140, tx1 + vw, 194], 27, fill=(178, 71, 15))
+d.text((tx1 + vw / 2, 167), vt, font=vf, fill=(255, 255, 255), anchor="mm")
+d.text((322, 222), "Open-source TEM · STEM · 4D-STEM · EDX · EELS · SAED · in situ · particles — Linux & macOS\nfor Velox .emd, Gatan .dm3 / .dm4, NanoMegas .blo and Merlin .mib data", font=font(F + "Inter-Regular.otf", 28), fill=(170, 164, 156), spacing=6)
 
 # headline
-y = 356
+y = 344
 for line, col in [("Fast, open analysis", (255, 255, 255)), ("of electron-microscopy", (255, 255, 255)), ("data.", (240, 116, 48))]:
     d.text((92, y), line, font=font(F + "Inter-Black.otf", 70), fill=col)
     y += 82
@@ -85,22 +98,23 @@ d.text((94, y + 18), "Your data, your machine, your code — free to use,\nstudy
        font=font(F + "Inter-Regular.otf", 29), fill=(222, 216, 208), spacing=10)
 
 # features
-feats = ["Native C++ / Qt 6 + OpenGL — instant zoom and contrast, tiled window layouts",
+feats = ["Native C++ / Qt 6 + OpenGL — instant zoom and contrast, two views per tab",
          "Reads Velox .emd, Gatan .dm3 / .dm4, NanoMegas .blo, Merlin .mib, ARINA .h5",
          "4D-STEM / SPED: virtual BF / DF, strain, matrix-aware phase & orientation maps",
-         "In situ heating: AXON log sync, T / R / I / V / P, drift correction, video export",
-         "EDX: ColorMix, 250+ palettes, standardless quant (at% / wt%), presets",
+         "In situ TEM & STEM: all detectors & cameras, AXON sync, live filters, drift, video",
+         "EELS & EFTEM: ZLP alignment, thickness, deconvolution, auto edge search, maps",
+         "EDX: ColorMix, standardless quant, K / L / M line choice, overlap warnings",
          "SAED indexing: spots & rings, CIF + COD, phase finder, multiphase packs",
          "DPC / iDPC: colour wheel, vector arrows, phase segmentation",
          "Bubbles, voids, precipitates & grains: sizes, swelling, ASTM E112 — live",
          "FFT, Bragg filter, NLM, CLAHE — 40+ tools · nine themes, from X-MAT dark to retro",
          "Figure, batch & movie export: PNG / TIFF / SVG / PDF / MP4 / GIF, CSV data"]
-y = 714
-fb = font(RC + "RobotoCondensed-Medium.ttf", 25)
+y = 706
+fb = font(RC + "RobotoCondensed-Medium.ttf", 24)
 for f in feats:
     d.ellipse([96, y + 9, 109, y + 22], fill=(240, 116, 48))
     d.text((124, y), f, font=fb, fill=(232, 228, 222))
-    y += 34
+    y += 32
 
 # licence badge
 lx, ly = 1010, 900

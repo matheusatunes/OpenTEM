@@ -310,7 +310,37 @@ static QDateTime parseDmDate(const QString& s) {
     return {};
 }
 
-std::unique_ptr<Movie> Movie::open(const QString& path, QString* err) {
+static QString dmCamera(const QList<QPair<QString, QString>>& props) {
+    for (const auto& p : props)
+        if (p.first == "Camera") return p.second;
+    return QString();
+}
+
+static std::vector<int> groupsOf(const VeloxEmd& emd, int minFrames) {
+    const auto& sl = emd.signalList();
+    std::vector<int> idx, out;
+    for (int i = 0; i < int(sl.size()); ++i)
+        if (sl[size_t(i)].kind == VeloxEmd::Signal::Image && sl[size_t(i)].frames >= std::max(2, minFrames)) idx.push_back(i);
+    std::stable_sort(idx.begin(), idx.end(), [&](int a, int b) { return sl[size_t(a)].frames > sl[size_t(b)].frames; });
+    for (int i : idx) {
+        bool seen = false;
+        for (int g : out) {
+            const auto &a = sl[size_t(g)], &b = sl[size_t(i)];
+            if (a.frames == b.frames && a.width == b.width && a.height == b.height) seen = true;
+        }
+        if (!seen) out.push_back(i);
+    }
+    return out;
+}
+
+std::vector<int> Movie::seriesGroups(const QString& path, int minFrames) {
+    if (QFileInfo(path).isDir() || GatanDM::isDmFile(path)) return {};
+    QString err;
+    auto emd = VeloxEmd::open(path, &err);
+    return emd ? groupsOf(*emd, minFrames) : std::vector<int>{};
+}
+
+std::unique_ptr<Movie> Movie::open(const QString& path, QString* err, int series) {
     std::unique_ptr<Movie> m(new Movie);
     m->path = path;
     QFileInfo fi(path);
@@ -331,6 +361,7 @@ std::unique_ptr<Movie> Movie::open(const QString& path, QString* err) {
         auto st = GatanDM::openStack(m->m_files.first(), err);
         if (!st) return nullptr;
         m->kind = "DM frame folder";
+        m->detectors << dmCamera(st->properties);
         m->width = st->width;
         m->height = st->height;
         m->frames = int(m->m_files.size());
@@ -365,6 +396,7 @@ std::unique_ptr<Movie> Movie::open(const QString& path, QString* err) {
         auto st = GatanDM::openStack(path, err);
         if (!st) return nullptr;
         m->kind = "DM stack";
+        m->detectors << dmCamera(st->properties);
         m->width = st->width;
         m->height = st->height;
         m->frames = st->frames;
@@ -387,6 +419,7 @@ std::unique_ptr<Movie> Movie::open(const QString& path, QString* err) {
         const auto& s = emd->signalList()[size_t(i)];
         if (s.kind == VeloxEmd::Signal::Image && (best < 0 || s.frames > emd->signalList()[size_t(best)].frames)) best = i;
     }
+    if (series >= 0 && series < int(emd->signalList().size()) && emd->signalList()[size_t(series)].kind == VeloxEmd::Signal::Image) best = series;
     if (best < 0) {
         if (err) *err = "No image series in this file.";
         return nullptr;
@@ -394,6 +427,21 @@ std::unique_ptr<Movie> Movie::open(const QString& path, QString* err) {
     const auto& s = emd->signalList()[size_t(best)];
     m->m_emd = emd;
     m->m_sig = best;
+    // the other detectors of the same scan: image series with the same size and frame count
+    for (int i = 0; i < int(emd->signalList().size()); ++i) {
+        const auto& o = emd->signalList()[size_t(i)];
+        if (o.kind != VeloxEmd::Signal::Image || o.frames != s.frames || o.width != s.width || o.height != s.height) continue;
+        QString nm = o.title.trimmed();  // Velox label, else BinaryResult.Detector (BF, DF4, HAADF, BM-Ceta …)
+        if (nm.isEmpty() || nm == "Image") {
+            const QString d = QString::fromStdString(o.meta.value("BinaryResult", nlohmann::json::object()).value("Detector", ""));
+            nm = d.isEmpty() ? QString("Series %1").arg(m->m_sigs.size() + 1) : d;
+        }
+        while (m->detectors.contains(nm)) nm += "′";
+        m->m_sigs.push_back(i);
+        m->detectors << nm;
+    }
+    m->detector = int(std::find(m->m_sigs.begin(), m->m_sigs.end(), best) - m->m_sigs.begin());
+    m->groups = std::max<int>(1, int(groupsOf(*emd, 2).size()));
     m->kind = "Velox movie";
     m->width = s.width;
     m->height = s.height;
@@ -457,9 +505,18 @@ bool Movie::loadTimes(const std::function<bool(int, int)>& progress) {
     return true;
 }
 
-ImagePtr Movie::frame(int k) const {
+QString Movie::detectorName(int d) const {
+    if (d < 0) d = detector;
+    return d >= 0 && d < int(detectors.size()) ? detectors[d] : QString();
+}
+
+ImagePtr Movie::frame(int k, int det) const {
     k = std::clamp(k, 0, frames - 1);
-    if (m_emd) return m_emd->loadImage(m_sig, k);
+    if (m_emd) {
+        if (det < 0) det = detector;
+        const int sig = det >= 0 && det < int(m_sigs.size()) ? m_sigs[size_t(det)] : m_sig;
+        return m_emd->loadImage(sig, k);
+    }
     std::vector<float> px;
     if (m_dm) {
         if (!GatanDM::readStackFrame(*m_dm, k, px)) return nullptr;
@@ -578,7 +635,8 @@ bool estimateDrift(const Movie& m, int f0, int f1, const DriftOptions& o, std::v
     for (int k = f0; k <= f1; k += step) idx.push_back(k);
     if (idx.back() != f1) idx.push_back(f1);
     std::vector<QPointF> s(idx.size());
-    auto first = m.frame(f0);
+    auto get = [&](int k) { ImagePtr im = m.frame(k, o.detector); return im && o.pre ? o.pre(im) : im; };
+    auto first = get(f0);
     if (!first) {
         if (err) *err = "Could not read the first frame.";
         return false;
@@ -589,7 +647,7 @@ bool estimateDrift(const Movie& m, int f0, int f1, const DriftOptions& o, std::v
     auto prev = ref;
     QPointF prevShift(0, 0);
     for (size_t i = 1; i < idx.size(); ++i) {
-        auto im = m.frame(idx[i]);
+        auto im = get(idx[i]);
         if (!im) {
             if (err) *err = QString("Could not read frame %1.").arg(idx[i] + 1);
             return false;
@@ -701,8 +759,12 @@ QStringList labelLines(const Label& l, const HeatLog* log, double logT, double m
                 const bool bare = temp || ch.key.compare(ch.unit, Qt::CaseInsensitive) == 0;  // "0.3 dpa", not "dpa = 0.3 dpa"
                 out << (bare ? val : QString("%1 = %2").arg(ch.key, val));
             }
-    if (l.time == 1 && log) out << QString("t = %1 s").arg(logT, 0, 'f', 1);
-    else if (l.time == 2 || (l.time == 1 && !log)) out << QString("t = %1 s").arg(movieT, 0, 'f', 1);
+    static const char* units[] = {"s", "min", "h"};
+    static const double div[] = {1, 60, 3600}, dec[] = {1, 2, 3};
+    const int u = std::clamp(l.timeUnit, 0, 2);
+    auto tt = [&](double t) { return QString("t = %1 %2").arg(t / div[u], 0, 'f', int(dec[u])).arg(units[u]); };
+    if (l.time == 1 && log) out << tt(logT);
+    else if (l.time == 2 || (l.time == 1 && !log)) out << tt(movieT);
     if (l.frame) out << QString("frame %1 / %2").arg(frame + 1).arg(frames);
     return out;
 }

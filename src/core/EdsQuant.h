@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 #include <QStringList>
+#include "Xray.h"
 #include <vector>
 
 // Standardless thin-film EDX quantification (Cliff–Lorimer with theoretical k-factors).
@@ -44,7 +45,32 @@ struct Output {
     double density = 0;              // g/cm³ used for absorption
 };
 
-Output quantify(const std::vector<double>& counts, double dispersion, double offset, const std::vector<int>& elements, const Settings& s);
+// lineNames (optional, same order as elements): the line to quantify each element with, e.g. "La"; empty = Xray::mainLine.
+Output quantify(const std::vector<double>& counts, double dispersion, double offset, const std::vector<int>& elements, const Settings& s,
+                const std::vector<QString>& lineNames = {});
+// The line used for z: the named one if z has it, else the automatic main line.
+Xray::Line lineFor(int z, const QString& name);
+// Lines that can be quantified at beam energy e0 within a spectrum ending at maxKeV (lines with weight >= minWeight,
+// family order K, L, M, by energy).
+std::vector<Xray::Line> choosableLines(int z, double e0, double maxKeV, double minWeight = 0.1);
+
+// X-ray line overlaps: a line of another element closer than tol × detector FWHM to the quantified line.
+struct Overlap {
+    int z = 0; Xray::Line line;            // quantified element and line
+    int zOther = 0; Xray::Line other;      // interfering element and line
+    double sepFwhm = 0;                    // |ΔE| / FWHM
+};
+// Interferences of line l of z with every line (weight >= minWeight, energy <= maxKeV) of the elements in others.
+std::vector<Overlap> interferences(int z, const Xray::Line& l, const std::vector<int>& others, double maxKeV, double tol = 1.0,
+                                   double minWeight = 0.05);
+// All overlaps among the selected elements and their quantified lines.
+std::vector<Overlap> overlaps(const std::vector<int>& elements, const std::vector<QString>& lineNames, double maxKeV, double tol = 1.0);
+// "Ti Kβ 4.932 keV ↔ V Kα 4.952 keV (0.15 FWHM)"
+QString describe(const Overlap& o);
+// Text for under a quantification table ("" when there is no overlap); fit = optimized-fit mode is on.
+QString overlapNote(const std::vector<Overlap>& ovl, bool fit);
+// plain note + overlap warning in orange, as rich text for a QLabel
+QString noteHtml(const QString& note, const std::vector<Overlap>& ovl, bool fit);
 // Relative sensitivity (intensity per mass fraction) of the main line/family of Z.
 double sensitivity(int z, const QString& line, const Settings& s, bool wholeFamily);
 double massAbsorption(int z, double energyKeV);  // cm²/g

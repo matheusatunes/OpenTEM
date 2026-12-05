@@ -209,3 +209,47 @@ Calibrate with a pattern recorded at the same height (eucentric) and the same le
   \item Report at\,\% with the ±2σ errors from the table. Particles thinner than the foil include matrix above and below: the particle composition is a mixture, and the matrix elements in it are an upper limit.
   \item \menu{EDX › Save EDX settings as preset…} so the next map of the series uses the same elements, colours and model.
 \end{enumerate}
+
+% ---------------------------------------------------------------- 12.8 thickness EELS / EFTEM
+\section{Thickness maps from EELS and EFTEM}\label{sec:thickrecipe}
+The local thickness is needed for almost every quantitative TEM result: defect densities, bubble and precipitate number densities, EDX absorption corrections. Both EELS and EFTEM measure it with the log-ratio method, t/λ = ln(I\textsubscript{total}/I\textsubscript{0}): the fraction of electrons that lost no energy (I\textsubscript{0}, the zero-loss peak) falls as the specimen gets thicker. This recipe makes the map, measures an area and turns t/λ into nanometres, first from an EELS spectrum image (part A), then from two EFTEM images (part B).
+
+\begin{recipecard}{Recipe card}
+\begin{tabularx}{\linewidth}{@{}>{\condensedbf\color{bvcyandark}}l X@{}}
+Data & Gatan dual-EELS spectrum image \texttt{STEM SI.dm4}: 80\,×\,90 pixels, low loss −180…2929\,eV and high loss 220…3329\,eV at 0.9\,eV/channel, 300\,kV, α = 25\,mrad, β = 74.5\,mrad, a Ti oxide analysed as TiO\textsubscript{2}.\\
+Time & under a minute; every calculation takes less than a second.\\
+Result & t/λ = 0.917\,±\,0.038 over the scan; \textbf{t = 140.5\,±\,5.9\,nm} with λ = 153.2\,nm (Iakoubovskii, ρ = 4.23\,g/cm³). Malis gives λ = 108.4\,nm and t = 99.4\,nm from the same t/λ.\\
+\end{tabularx}
+\end{recipecard}
+
+\subsection{A. From an EELS spectrum image}
+\shot{eels-thickness.png}{Thickness map (nm) of the spectrum image after zero-loss alignment, with TiO\textsubscript{2} and the Iakoubovskii mean free path. Below: the mean low-loss spectrum of a 30\,×\,30\,px region on a log scale. The shaded band is the zero-loss intensity I\textsubscript{0}; the line above the plot gives the region's t/λ and t.}
+\begin{enumerate}
+  \item \ui{Open} the \texttt{.dm4} file. It opens in the \emph{EELS analysis} tab. Check \emph{Data and microscope}: here E\textsubscript{0} = 300\,kV, α = 25\,mrad and β = 74.5\,mrad were read from the file. If an orange note says a value is missing, type it from your session notes: β matters for both mean-free-path models.
+  \item Press \ui{Align ZLP}. Each pixel's zero-loss peak is moved to 0\,eV. Here the shifts were 4.3 to 5.5\,eV across the scan, and the energy resolution is 1.45\,eV. Without alignment the zero-loss integral is cut at the wrong energy in some pixels and the map shows stripes along the scan.
+  \item In \emph{Thickness (log-ratio)}, give the material. Choose a \emph{Material} preset, or type the \emph{Composition} (\texttt{TiO2}, \texttt{Ti-6Al-4V}, \texttt{Fe 70 Cr 18 Ni 12}) and its density. Keep \emph{Iakoubovskii et al.\ 2008} and \emph{Angular correction} on. The box shows λ: 153.2\,nm here.
+  \item Press \ui{Compute thickness map}. The \emph{Map} list gains \emph{t/λ (log-ratio)}, \emph{Thickness (nm)}, \emph{Zero-loss intensity} and \emph{Elastic threshold (eV)}, where the zero-loss integral of each pixel ends. The box gives the scan mean: t/λ = 0.917\,±\,0.038, t = 140.5\,±\,5.9\,nm.
+  \item \ui{Measure an area.} Choose \emph{Region (drag)} and drag a rectangle over the area you need, for example where you count bubbles. Set \emph{Spectrum} to \emph{Low loss} and tick \emph{Log scale}. The line above the plot gives t/λ and t of the region's mean spectrum, which is much less noisy than one pixel: for the 30\,×\,30\,px region of the figure, t/λ = 0.886 and t ≈ 135.8\,nm. Check on the plot that the shaded zero-loss band ends where the peak meets the plasmon tail.
+  \item \ui{Report.} \emph{Open as image tab} turns the thickness map into an ordinary image: export it with a colour bar, or draw a line profile across a wedge or a grain boundary. Give t/λ together with t, and name the mean-free-path model.
+\end{enumerate}
+\begin{tip}
+Not sure of the density, or a phase with no preset? Switch the model to \emph{Malis et al.\ 1988}: it needs only the composition and β. The two models can differ by 40\,\% or more (here 140.5 against 99.4\,nm). If you have a sample of known thickness, for example a FIB lamella measured edge-on in the SEM, measure it once and keep the model that agrees.
+\end{tip}
+
+\subsection{B. From EFTEM images}
+\shot[0.62\linewidth]{eftem-dialog.png}{\menu{Modules › EFTEM maps from filtered images…} set up for relative thickness, with λ from part A.}
+EFTEM gives a thickness map of a whole field of view, several micrometres wide, in two exposures. You need two images of the same area, recorded back to back with the same exposure, binning and objective aperture:
+\begin{itemize}
+  \item an \emph{unfiltered} image (slit out, or the slit wide open), and
+  \item a \emph{zero-loss} image with the energy slit centred on 0\,eV, typically 10\,eV wide.
+\end{itemize}
+\begin{enumerate}
+  \item \ui{Open} both images. They can come from one file or two.
+  \item \menu{Modules › EFTEM maps from filtered images…}. Choose \emph{Relative thickness t/λ (unfiltered ÷ zero-loss)}, then the \emph{Unfiltered image} and the \emph{Zero-loss image}.
+  \item Type the \emph{Mean free path λ}: from part A for the same material, or computed in the EELS tab's thickness box. Leave it empty to get t/λ only.
+  \item Press \ui{Compute → new tabs}. Two image tabs open: \emph{EFTEM t/λ (log-ratio)} and \emph{EFTEM thickness (nm, λ = …)}. Measure them as any image: rectangle statistics, line profiles, colour bar on export.
+\end{enumerate}
+\shot{eftem-thickness.png}{The same area as t/λ maps on one colour scale. Left: EELS (part A). Centre and right: EFTEM, with the unfiltered and zero-loss images cut from the same spectrum image with a 10\,eV and a 20\,eV slit.}
+\begin{caution}[EFTEM thickness and the slit width]
+The figure checks part B against part A on the same data. The EFTEM images were cut from the spectrum image, so the specimen, the dose and the alignment are identical, and only the method differs. With a 10\,eV slit, EFTEM reads t/λ = 1.002, 9\,\% above EELS (0.917). With a 20\,eV slit it reads 0.942, 3\,\% above. The reason is the zero-loss intensity. EELS integrates everything below the end of the zero-loss peak, including its tails (the same rule as exSpy). The slit lets through only what falls inside it. A narrow slit therefore misses part of I\textsubscript{0} and overestimates t/λ. A slit that is too wide lets plasmon intensity in and underestimates it. Use the same slit for a whole series, and calibrate it once against EELS on the same specimen, as in this figure. Real EFTEM images also need to be aligned, and must not be saturated in the unfiltered image.
+\end{caution}

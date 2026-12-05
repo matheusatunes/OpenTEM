@@ -14,6 +14,7 @@
 #include <QIcon>
 #include <numeric>
 #include <cmath>
+#include <random>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -44,10 +45,16 @@
 #include <QTabBar>
 #include <QAction>
 #include "core/Units.h"
+#include "core/Eels.h"
+#include "ui/EelsTab.h"
+#include "ui/EftemDialog.h"
+#include <QScrollBar>
+#include "core/Xray.h"
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTimer>
+#include <QSlider>
 #include "ui/ExportDialog.h"
 #include <QLabel>
 #include <QTableWidget>
@@ -55,6 +62,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QFile>
+#include <QThread>
+#include <QRegularExpression>
+#include <QWindow>
+#include <QLockFile>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QSslSocket>
@@ -66,6 +79,7 @@
 #include "core/Xray.h"
 #include "core/Dpc.h"
 #include "core/EdsQuant.h"
+#include "ui/PeriodicTable.h"
 #include "io/Figure.h"
 #include "io/Export.h"
 #include "core/Colormaps.h"
@@ -304,11 +318,125 @@ static int selfTest(const QString& path) {
             q.xsModel = 2; run("  … plain Bethe", q);
             q.xsModel = 0; q.absorption = true; q.thicknessNm = 100; run("  … + absorption 100 nm", q);
         }
+        {   // chosen quantification lines and X-ray line overlaps (no data needed)
+            auto ok = [&](const char* name, bool good, const QString& got) {
+                fails += !good;
+                std::printf("EDX %-45s %s  %s\n", name, good ? "OK  " : "FAIL", qPrintable(got));
+            };
+            const auto feL = EdsQuant::lineFor(26, "La"), feA = EdsQuant::lineFor(26, "");
+            ok("line choice Fe La / automatic Fe Ka", feL.name == "La" && std::fabs(feL.energy - 0.7045) < 1e-4 && feA.name == "Ka",
+               QString("%1 %2, %3 %4").arg(feL.name).arg(feL.energy).arg(feA.name).arg(feA.energy));
+            std::vector<double> flat(2048, 100.0);
+            EdsQuant::Settings q0; q0.e0 = 200;
+            auto o = EdsQuant::quantify(flat, 0.01, 0.0, {26, 8}, q0, {"La", ""});
+            ok("quantify uses the chosen line (Fe La)", o.results.size() == 2 && o.results[0].line == "La" && std::fabs(o.results[0].energy - 0.7045) < 1e-4,
+               o.results.empty() ? QString("no result") : o.results[0].line);
+            auto v = EdsQuant::overlaps({22, 23}, {"", ""}, 20);
+            ok("overlap V Ka ↔ Ti Kb found (only that one)", v.size() == 1 && v[0].z == 23 && v[0].zOther == 22 && v[0].other.name == "Kb",
+               v.empty() ? QString("none") : EdsQuant::describe(v[0]));
+            // Pb is quantified with La (10.55 keV) automatically: S Ka and Mo La each overlap the other and Pb Ma (4);
+            // with Pb on Ma, Pb overlaps both as well (6)
+            auto spb = EdsQuant::overlaps({16, 42, 82}, {"", "", ""}, 20);
+            auto spbM = EdsQuant::overlaps({16, 42, 82}, {"", "", "Ma"}, 20);
+            ok("overlaps S Ka / Mo La / Pb (La 4, Ma 6)", spb.size() == 4 && spbM.size() == 6, QString("%1, %2").arg(spb.size()).arg(spbM.size()));
+            auto fecr = EdsQuant::overlaps({24, 26}, {"", ""}, 20);
+            ok("no overlap Cr Ka / Fe Ka", fecr.empty(), fecr.empty() ? QString("none") : EdsQuant::describe(fecr[0]));
+        }
         t.restart();
         lut.assign(size_t(eds->channels), -1);
         for (int c = 0; c < eds->channels; ++c) lut[c] = int8_t(c % 8 == 0 ? (c / 8) % 8 : -1);
         auto m = SI::maps(*eds, lut, 8, 0, eds->frames - 1);
         std::printf("8 maps computed in %lld ms\n", t.elapsed());
+    }
+    {   // EELS core: reference values from exSpy 2.6 / Egerton, and a synthetic spectrum with known t/λ = 1
+        auto chk = [&](const char* name, double got, double want, double tol) {
+            const bool ok = std::isfinite(got) && std::fabs(got - want) <= tol;
+            fails += !ok;
+            std::printf("EELS %-44s %s  got %.5g, expected %.5g ± %.2g\n", name, ok ? "OK  " : "FAIL", got, want, tol);
+        };
+        chk("λ Iakoubovskii (4.23 g/cm³, 300 kV)", Eels::mfpIakoubovskii(4.23, 300), 154.1247, 1e-3);
+        chk("angular correction (α 25, β 74.52 mrad)", Eels::iakoubovskiiAngularCorrection(4.23, 300, 25, 74.51906643354296), 1.0059338, 1e-6);
+        chk("Z_eff TiO2 (Malis)", Eels::zeffMalis(Eels::parseComposition("TiO2")), 13.653, 2e-3);
+        const auto c = Eels::parseComposition("Ti-6Al-4V");
+        double al = 0;
+        for (auto& [z, f] : c.atomic) if (z == 13) al = f;
+        chk("Ti-6Al-4V (wt%) → Al at. fraction", al, 0.1019, 1e-3);
+        chk("ρ mixture Fe-18Cr-8Ni (g/cm³)", Eels::densityMixture(Eels::parseComposition("Fe-18Cr-8Ni")), 7.86, 0.05);
+        // synthetic low loss: ZLP (Gaussian, σ 0.6 eV, at +1.37 eV) ⊗ Poisson sum of a plasmon SSD with t/λ = 1
+        const int n = 2048;
+        const double e0 = -50, de = 0.2;
+        std::vector<double> zl(n), ssd(n, 0.0), multi(n, 0.0), term(n, 0.0);
+        for (int i = 0; i < n; ++i) {
+            const double e = e0 + de * i;
+            zl[size_t(i)] = std::exp(-0.5 * std::pow((e - 1.37) / 0.6, 2));
+            const double ep = e;  // plasmon (Drude-like) at 22 eV, 6 eV wide, starting above 4 eV (loss relative to the ZLP)
+            ssd[size_t(i)] = ep > 4 ? ep * 6 * 22 * 22 / (std::pow(ep * ep - 22 * 22, 2) + std::pow(ep * 6, 2)) : 0;
+        }
+        double zs = 0, ss = 0;
+        for (int i = 0; i < n; ++i) { zs += zl[size_t(i)]; ss += ssd[size_t(i)]; }
+        for (double& v : zl) v *= 1e5 / zs;
+        for (double& v : ssd) v /= ss;  // unit area (per channel)
+        // multiple scattering by direct convolution (ZLP centred kernel): J = Σ_k (t/λ)^k/k! e^{-t/λ} Z ⊗ S^{⊗k}
+        const int z0 = int(std::lround((0 - e0) / de));  // channel of 0 eV
+        std::vector<double> sk(n, 0.0);
+        sk[size_t(z0)] = 1;  // δ at 0 eV
+        double fact = 1;
+        for (int k = 0; k <= 8; ++k) {
+            if (k > 0) {
+                std::vector<double> nx(n, 0.0);
+                for (int i = 0; i < n; ++i) if (sk[size_t(i)] != 0) for (int j = 0; j + i - z0 < n; ++j) if (j + i - z0 >= 0) nx[size_t(j + i - z0)] += sk[size_t(i)] * ssd[size_t(j)];
+                sk = nx;
+                fact *= k;
+            }
+            for (int i = 0; i < n; ++i) term[size_t(i)] += sk[size_t(i)] / fact * std::exp(-1.0);
+        }
+        for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) { const int o = i + j - z0; if (o >= 0 && o < n && term[size_t(j)] != 0) multi[size_t(o)] += zl[size_t(i)] * term[size_t(j)]; }
+        chk("ZLP position (synthetic, eV)", Eels::zlpPosition(multi.data(), n, e0, de), 1.37, 0.05);
+        chk("t/λ log-ratio (synthetic, true 1)", Eels::logRatioSpectrum(multi, e0, de), 1.0, 0.03);
+        double I0 = 0;
+        const auto rec = Eels::fourierLog(multi, e0, de, false, &I0);
+        double rs = 0;
+        for (double v : rec) rs += v;
+        chk("Fourier-log SSD area / I0 (true t/λ = 1)", rs / I0, 1.0, 0.05);
+        double rp = 0, ep = 0;
+        for (int i = 0; i < n; ++i) if (rec[size_t(i)] > rp) { rp = rec[size_t(i)]; ep = e0 + de * i; }
+        // expected: true SSD ⊗ ZLP shape (unit area), i.e. at the ZLP position like exSpy's result
+        std::vector<double> want(n, 0.0);
+        for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) { const int o = i + j - z0; if (o >= 0 && o < n) want[size_t(o)] += zl[size_t(i)] / 1e5 * ssd[size_t(j)]; }
+        double tp = 0, et = 0;
+        for (int i = 0; i < n; ++i) if (want[size_t(i)] > tp) { tp = want[size_t(i)]; et = e0 + de * i; }
+        chk("Fourier-log SSD peak = true SSD⊗ZLP peak (eV)", ep, et, 0.4);
+        double sd = 0, sr = 0;  // shape, 6–150 eV
+        for (int i = 0; i < n; ++i) if (e0 + de * i > 6 && e0 + de * i < 150) { sd += std::fabs(rec[size_t(i)] / I0 - want[size_t(i)]); sr += want[size_t(i)]; }
+        chk("Fourier-log SSD shape (L1 error / area)", sd / sr, 0.0, 0.05);
+        {   // automatic edge search: power law + C K step, Ti L3/L2 white lines, O K step, Poisson noise
+            std::mt19937 rng(12345);
+            std::vector<double> sp(3456);
+            const double ce0 = 220, cde = 0.9;
+            for (size_t i = 0; i < sp.size(); ++i) {
+                const double e = ce0 + cde * double(i);
+                double f = 1;
+                if (e > 284) f += 0.06 * std::pow(e / 284, -1.5);
+                if (e > 456) f += 0.5 * std::pow(e / 456, -1.5) + 1.2 / (1 + std::pow((e - 458.5) / 1.2, 2)) + 1.0 / (1 + std::pow((e - 464) / 1.5, 2));
+                if (e > 532) f += 0.1 * std::pow(e / 532, -1.5);
+                const double mean = 4e5 * std::pow(e / 300, -3.0) * f;
+                sp[i] = std::poisson_distribution<long>(mean)(rng);
+            }
+            QStringList found;
+            int confident = 0;
+            for (auto& c : Eels::findEdges(sp, ce0, cde, 6))
+                if (c.best >= 0.3 && c.significance >= 8 && !c.matches.empty()) { found << c.matches.front().first.label(); ++confident; }
+            const bool ok = found == QStringList{"C K", "Ti L2,3", "O K"};
+            fails += !ok;
+            std::printf("EELS %-44s %s  found: %s\n", "auto edge search (synthetic C K, Ti L, O K)", ok ? "OK  " : "FAIL", qPrintable(found.join(", ")));
+            int falseAlarms = 0;  // the same background without edges, 20 noise realisations
+            for (int rep = 0; rep < 20; ++rep) {
+                for (size_t i = 0; i < sp.size(); ++i) sp[i] = std::poisson_distribution<long>(4e5 * std::pow((ce0 + cde * double(i)) / 300, -3.0))(rng);
+                for (auto& c : Eels::findEdges(sp, ce0, cde, 6)) falseAlarms += c.best >= 0.3 && c.significance >= 8;
+            }
+            fails += falseAlarms > 0;
+            std::printf("EELS %-44s %s  %d confident false edges in 20 edge-free spectra\n", "auto edge search, no edges", falseAlarms ? "FAIL" : "OK  ", falseAlarms);
+        }
     }
     return fails ? 2 : 0;
 }
@@ -373,6 +501,67 @@ private:
 };
 
 int fourDTest(const QStringList& args);
+
+// ---- single window: a second launch (double-click on another file) hands its files to the running OpenTEM
+namespace SingleInstance {
+QString name() {
+    QString u = qEnvironmentVariable("USER", qEnvironmentVariable("USERNAME", "user"));
+    return "OpenTEM-" + u.remove(QRegularExpression("[^A-Za-z0-9_.-]"));
+}
+// true = a running OpenTEM took the files (this process should exit)
+bool sendToRunning(const QStringList& files) {
+    QLocalSocket s;
+    s.connectToServer(name());
+    if (!s.waitForConnected(400)) return false;
+    QByteArray msg = "OPENTEM 1\n";
+    for (const QString& f : files) msg += f.toUtf8() + "\n";
+    s.write(msg);
+    s.flush();
+    const bool ok = s.waitForBytesWritten(2000) || s.bytesToWrite() == 0;
+    s.disconnectFromServer();
+    if (s.state() != QLocalSocket::UnconnectedState) s.waitForDisconnected(1000);
+    return ok;
+}
+// Listen for later launches. Call only while holding the election lock (see main): nobody answered,
+// so a leftover socket file is stale (crash / kill) and can be replaced.
+QLocalServer* listen(QObject* parent) {
+    auto* srv = new QLocalServer(parent);
+    srv->setSocketOptions(QLocalServer::UserAccessOption);
+    if (!srv->listen(name())) {
+        QLocalServer::removeServer(name());
+        if (!srv->listen(name()))
+            std::fprintf(stderr, "OpenTEM: single-window server not available (%s); files from other launches open new windows\n", qPrintable(srv->errorString()));
+    }
+    return srv;
+}
+void accept(QLocalServer* srv, MainWindow* w) {
+    QObject::connect(srv, &QLocalServer::newConnection, w, [srv, w] {
+        while (QLocalSocket* c = srv->nextPendingConnection()) {
+            auto buf = std::make_shared<QByteArray>();
+            QObject::connect(c, &QLocalSocket::readyRead, c, [c, buf] { *buf += c->readAll(); });
+            QObject::connect(c, &QLocalSocket::disconnected, w, [c, buf, w] {
+                *buf += c->readAll();
+                c->deleteLater();
+                const QList<QByteArray> lines = buf->split('\n');
+                if (lines.isEmpty() || !lines.first().startsWith("OPENTEM")) return;
+                if (QGuiApplication::platformName() != "offscreen") {  // offscreen = tests: no window
+                    if (w->isMinimized()) w->showNormal();
+                    w->show();
+                    w->raise();
+                    w->activateWindow();
+                    if (w->windowHandle()) w->windowHandle()->requestActivate();
+                }
+                for (int i = 1; i < lines.size(); ++i) {
+                    const QString f = QString::fromUtf8(lines[i]).trimmed();
+                    if (f.isEmpty() || !QFileInfo::exists(f)) continue;
+                    std::fprintf(stderr, "OpenTEM: opening %s (from another launch)\n", qPrintable(f));
+                    w->openPath(f);
+                }
+            });
+        }
+    });
+}
+}  // namespace SingleInstance
 
 int main(int argc, char** argv) {
     QSurfaceFormat fmt;
@@ -584,6 +773,14 @@ int main(int argc, char** argv) {
                 std::printf("no action: %s\n", qPrintable(pre));
             });
         const int wait = qEnvironmentVariable("BV_WAIT", "9000").toInt();
+        QTimer::singleShot(wait - 1500, [&w] {  // BV_LINES="Zr=Ka;Fe=La": choose X-ray lines in the periodic table
+            auto* pt = w.findChild<PeriodicTable*>();
+            if (!pt) return;
+            for (const QString& kv : qEnvironmentVariable("BV_LINES").split(';', Qt::SkipEmptyParts)) {
+                const QStringList a = kv.split('=');
+                if (a.size() == 2) pt->chooseLine(Xray::zOf(a[0]), a[1]);
+            }
+        });
         QTimer::singleShot(wait - 400, [&w] {
             const QString want = qEnvironmentVariable("BV_TAB");
             if (want.isEmpty()) return;
@@ -601,10 +798,25 @@ int main(int argc, char** argv) {
             QPainter p(&im);
             for (ImageView* v : w.findChildren<ImageView*>())
                 if (v->isVisibleTo(&w) && v->width() > 4 && v->height() > 4) p.drawImage(v->mapTo(&w, QPoint(0, 0)), v->renderSoftware());
+            // BV_PT_MENU=<symbol>: paint the periodic table's line menu of that element next to its button
+            if (auto* pt = w.findChild<PeriodicTable*>(); pt && qEnvironmentVariableIsSet("BV_PT_MENU")) {
+                const int z = Xray::zOf(qEnvironmentVariable("BV_PT_MENU"));
+                if (QWidget* b = pt->button(z); b && b->isVisibleTo(&w)) {
+                    QMenu* m = pt->buildLineMenu(z);
+                    m->adjustSize();
+                    QPoint at = b->mapTo(&w, QPoint(b->width() / 2, b->height() / 2));
+                    at.setX(std::min(at.x(), im.width() - m->width() - 4));
+                    at.setY(std::min(at.y(), im.height() - m->height() - 4));
+                    p.drawImage(at, m->grab().toImage());
+                    delete m;
+                }
+            }
             p.end();
             im.save(QString::fromLocal8Bit(argv[3]));
             for (auto* t : w.findChildren<TileTabs*>())
                 for (int i = 0; i < t->count(); ++i) std::printf("tab %d: %s  [%s]\n", i, qPrintable(t->tabBar()->tabText(i)), t->widget(i)->metaObject()->className());
+            for (auto* si : w.findChildren<SpectrumImageTab*>())  // EDX lines that are not the automatic ones
+                for (const auto& [z, l] : si->elementLines()) std::printf("EDX line: %s %s\n", qPrintable(Xray::symbol(z)), qPrintable(l));
             app.quit();
         });
         app.exec();
@@ -727,7 +939,7 @@ int main(int argc, char** argv) {
         delete t;
         return 0;
     }
-    if (argc == 4 && QString(argv[1]) == "--insituui") {  // in situ workspace off-screen (never shown): times, sync, drift, 3 exports
+    if (argc == 4 && QString(argv[1]) == "--insituui") {  // in situ workspace off-screen (never shown): times, sync, drift, 3 exports (env IS_DET=name, IS_SIDE=1, IS_FILTERS="id:k=v,…;id…", IS_FDRIFT=1)
         QApplication app(argc, argv);
         QApplication::setApplicationName("OpenTEM-test");  // keep the user's saved sync settings untouched
         QApplication::setOrganizationName("OpenTEM-test");
@@ -738,8 +950,21 @@ int main(int argc, char** argv) {
         if (!mv) { std::printf("open failed: %s\n", qPrintable(err)); return 1; }
         const QString outDir = QString::fromLocal8Bit(argv[3]);
         QDir().mkpath(outDir);
+        std::printf("detectors: %s (current %s)\n", qPrintable(mv->detectors.join(", ")), qPrintable(mv->detectorName()));
         auto* t = new InSituTab(std::shared_ptr<InSitu::Movie>(mv.release()));
         t->resize(1600, 1000);
+        if (qEnvironmentVariableIsSet("IS_DET"))  // simultaneous detectors: show this one (name)
+            if (auto* c = t->findChild<QComboBox*>("detCombo")) c->setCurrentIndex(c->findText(qEnvironmentVariable("IS_DET")));
+        // filter chain, e.g. IS_FILTERS="gaussian:sigma=2;nlm:h=1.2" ; IS_FDRIFT=1 also tracks drift on filtered frames
+        for (const QString& f : qEnvironmentVariable("IS_FILTERS").split(';', Qt::SkipEmptyParts)) {
+            QVariantMap p;
+            for (const QString& kv : f.section(':', 1).split(',', Qt::SkipEmptyParts)) p[kv.section('=', 0, 0)] = kv.section('=', 1).toDouble();
+            t->addFilter(f.section(':', 0, 0), p);
+        }
+        if (qEnvironmentVariableIsSet("IS_FDRIFT"))
+            for (auto* c : t->findChildren<QCheckBox*>()) if (c->text().startsWith("Also use the filters")) c->setChecked(true);
+        if (qEnvironmentVariableIsSet("IS_SIDE"))  // export all detectors side by side
+            if (auto* c = t->findChild<QComboBox*>("expDet")) c->setCurrentIndex(1);
         auto txt = [&](const char* name) { auto* l = t->findChild<QLabel*>(name); return l ? QTextDocumentFragment::fromHtml(l->text()).toPlainText() : QString("?"); };
         auto spin = [&](const char* name) { return t->findChild<QSpinBox*>(name); };
         int stage = 0;
@@ -748,6 +973,16 @@ int main(int argc, char** argv) {
             if (stage == 1) {  // after the time stamps
                 std::printf("movie: %s\nsync: %s\n", qPrintable(txt("movieInfo")), qPrintable(txt("syncInfo")));
                 for (int k : {0, 1770, 2990, 4051}) std::printf("label frame %d: %s\n", k, qPrintable(t->labelText(k).join(" | ")));
+                if (qEnvironmentVariableIsSet("IS_UNIT")) {  // time unit 0 s, 1 min, 2 h: labels, readouts, screenshot, stop
+                    t->findChild<QComboBox*>("labUnit")->setCurrentIndex(qEnvironmentVariableIntValue("IS_UNIT"));
+                    if (auto* sl = t->findChild<QSlider*>()) sl->setValue(2990);
+                    for (int k : {0, 2990}) std::printf("label frame %d: %s\n", k, qPrintable(t->labelText(k).join(" | ")));
+                    std::printf("movie: %s\nsync: %s\nframe: %s\n", qPrintable(txt("movieInfo")), qPrintable(txt("syncInfo")), qPrintable(txt("frameInfo")));
+                    for (auto* p : t->findChildren<XYPlot*>()) { std::printf("plot x axis: %s\n", qPrintable(p->xLabel())); break; }
+                    std::fflush(stdout);
+                    QTimer::singleShot(0, &app, [&] { app.quit(); });
+                    return;
+                }
                 spin("expFrom")->setValue(1700);
                 spin("expTo")->setValue(1900);
                 spin("driftStep")->setValue(2);
@@ -1070,7 +1305,346 @@ int main(int argc, char** argv) {
         std::printf("wrote %dx%d, %g %s/px\n", img->width, img->height, sc, qPrintable(unit));
         return 0;
     }
-    if (argc >= 3 && QString(argv[1]) == "--dmtest") {  // Gatan DM3/DM4 reader check
+    if (argc == 4 && QString(argv[1]) == "--eelsui") {  // EELS workspace off-screen (never shown): align, thickness, deconvolution, edges,
+        // screenshot. env EELS_COMP (TiO2), EELS_RHO (4.23), EELS_EDGES ("Ti O Al"), EELS_MAP (map shown in the shot), EELS_ROW (edge row)
+        QApplication app(argc, argv);
+        QApplication::setApplicationName("OpenTEM-test");
+        QApplication::setOrganizationName("OpenTEM-test");
+        Theme::apply(app);
+        QString err;
+        auto dm = GatanDM::open(QString::fromLocal8Bit(argv[2]), &err);
+        if (!dm || dm->eels.isEmpty()) { std::printf("no EELS data: %s\n", qPrintable(err)); return 1; }
+        EelsTab t(dm->eels, QFileInfo(QString::fromLocal8Bit(argv[2])).fileName());
+        t.resize(1700, 1050);
+        t.setAttribute(Qt::WA_DontShowOnScreen);
+        QElapsedTimer tm;
+        tm.start();
+        t.alignZlp();
+        std::printf("align: %lld ms\n", tm.restart());
+        t.setMaterial(qEnvironmentVariable("EELS_COMP", "TiO2"), qEnvironmentVariable("EELS_RHO", "4.23").toDouble(), true);
+        t.computeThickness();
+        std::printf("thickness: %lld ms  %s\n", tm.restart(), qPrintable(t.thicknessSummary()));
+        t.setMaterial(qEnvironmentVariable("EELS_COMP", "TiO2"), 0, false);
+        t.computeThickness();
+        std::printf("thickness (Malis): %s\n", qPrintable(t.thicknessSummary()));
+        t.setMaterial(qEnvironmentVariable("EELS_COMP", "TiO2"), qEnvironmentVariable("EELS_RHO", "4.23").toDouble(), true);
+        t.computeThickness();
+        t.runFourierLogSI();
+        t.runFourierRatioSI();
+        std::printf("deconvolution: %lld ms\n", tm.restart());
+        if (qEnvironmentVariable("EELS_EDGES") == "auto") {  // automatic search on the whole scan, then add the ticked ones
+            t.setSpectrumItem(0);
+            std::printf("auto search: %d rises\n", t.findEdgesAuto());
+            for (const QString& l : t.foundSummary()) std::printf("  %s\n", qPrintable(l));
+            std::printf("added %d element(s)\n", t.addFoundEdges());
+        } else
+            t.addElements(qEnvironmentVariable("EELS_EDGES", "Ti O Al"));
+        t.computeEdgeMaps();
+        std::printf("edges: %lld ms  %s\nmaps: %s\n", tm.restart(), qPrintable(t.edgeSummary()), qPrintable(t.mapNames().join(" | ")));
+        t.setSpectrumItem(0);
+        t.selectEdgeRow(qEnvironmentVariableIntValue("EELS_ROW"));
+        if (qEnvironmentVariableIsSet("EELS_PX")) {
+            const auto xy = qEnvironmentVariable("EELS_PX").split(',');
+            t.selectPixel(xy.value(0).toInt(), xy.value(1).toInt());
+        }
+        if (qEnvironmentVariableIsSet("EELS_ROI")) {  // x,y,w,h: region selection (mean spectrum, its t/λ and t)
+            const auto r = qEnvironmentVariable("EELS_ROI").split(',');
+            t.selectRegion(QRect(r.value(0).toInt(), r.value(1).toInt(), r.value(2).toInt(), r.value(3).toInt()));
+        }
+        if (qEnvironmentVariableIsSet("EELS_ITEM")) t.setSpectrumItem(qEnvironmentVariableIntValue("EELS_ITEM"));
+        if (qEnvironmentVariableIsSet("EELS_LOG"))
+            for (auto* c : t.findChildren<QCheckBox*>()) if (c->text() == "Log scale") c->setChecked(true);
+        if (qEnvironmentVariableIsSet("EELS_XR")) {  // plot energy range "a,b"
+            const auto r = qEnvironmentVariable("EELS_XR").split(',');
+            for (auto* pl : t.findChildren<XYPlot*>()) pl->setXRange(r.value(0).toDouble(), r.value(1).toDouble());
+        }
+        if (qEnvironmentVariableIsSet("EELS_SSD")) t.setShowSsd(true);
+        t.showMap(qEnvironmentVariable("EELS_MAP", "Thickness (nm)"));
+        if (qEnvironmentVariableIsSet("EELS_SPLIT")) {  // two maps: EELS_SPLIT=<right map name>
+            t.setSplit(true);
+            t.showMap2(qEnvironmentVariable("EELS_SPLIT"));
+        }
+        for (auto& [k, v] : t.properties()) std::printf("  %s: %s\n", qPrintable(k), qPrintable(v));
+        if (qEnvironmentVariableIsSet("EELS_FOUNDROW")) {  // select a row of the automatic search (zooms the plot to it)
+            for (auto* tw : t.findChildren<QTableWidget*>())
+                if (tw->columnCount() == 3) { tw->selectRow(qEnvironmentVariableIntValue("EELS_FOUNDROW")); break; }
+        }
+        t.show();
+        QTimer::singleShot(300, [&] {
+            if (qEnvironmentVariableIsSet("EELS_SCROLLEND"))  // side panel scrolled to the bottom (edges) for the manual
+                for (auto* sa : t.findChildren<QScrollArea*>()) sa->verticalScrollBar()->setValue(sa->verticalScrollBar()->maximum());
+            QImage im = t.grab().toImage().convertToFormat(QImage::Format_RGB32);
+            QPainter p(&im);
+            for (ImageView* v : t.findChildren<ImageView*>())
+                if (v->isVisibleTo(&t) && v->width() > 4 && v->height() > 4) p.drawImage(v->mapTo(&t, QPoint(0, 0)), v->renderSoftware());
+            p.end();
+            im.save(QString::fromLocal8Bit(argv[3]));
+            app.quit();
+        });
+        app.exec();
+        return 0;
+    }
+    if (argc == 4 && QString(argv[1]) == "--eftemui") {  // EFTEM thickness from EFTEM-like images cut from a dual-EELS SI:
+        // unfiltered (whole low loss) and zero-loss (slit EFTEM_SLIT eV, default 10, centred on 0 after ZLP alignment).
+        // Writes <out>_dialog.png (EFTEM dialog), <out>_compare.png (EELS vs EFTEM t/λ), prints statistics. env EFTEM_LAMBDA (nm)
+        QApplication app(argc, argv);
+        QApplication::setApplicationName("OpenTEM-test");
+        QApplication::setOrganizationName("OpenTEM-test");
+        Theme::apply(app);
+        QString err;
+        auto dm = GatanDM::open(QString::fromLocal8Bit(argv[2]), &err);
+        Eels::DataPtr ll;
+        for (auto& d : dm ? dm->eels : QList<Eels::DataPtr>{}) if (d->lowLoss && d->pixels() > 1) ll = std::make_shared<Eels::Data>(*d);
+        if (!ll) { std::printf("no low-loss SI: %s\n", qPrintable(err)); return 1; }
+        Eels::shiftSpectra(*ll, Eels::zlpMap(*ll));
+        const double slit = qEnvironmentVariableIsSet("EFTEM_SLIT") ? qEnvironmentVariable("EFTEM_SLIT").toDouble() : 10.0;
+        const double lam = qEnvironmentVariableIsSet("EFTEM_LAMBDA") ? qEnvironmentVariable("EFTEM_LAMBDA").toDouble() : 153.2;
+        auto unf = Eels::windowImage(*ll, ll->e0, ll->energy(ll->n - 1) + ll->de);
+        auto zl = Eels::windowImage(*ll, -slit / 2, slit / 2);
+        unf->title = "Unfiltered";
+        zl->title = QString("Zero-loss (%1 eV slit)").arg(slit, 0, 'f', 0);
+        EftemDialog dlg({{"Unfiltered image", unf}, {QString("Zero-loss image, %1 eV slit").arg(slit, 0, 'f', 0), zl}});
+        dlg.setAttribute(Qt::WA_DontShowOnScreen);
+        if (auto* m = dlg.findChildren<QComboBox*>().value(0)) m->setCurrentIndex(2);
+        auto combos = dlg.findChildren<QComboBox*>();
+        if (combos.size() >= 3) { combos[1]->setCurrentIndex(0); combos[2]->setCurrentIndex(1); }
+        for (auto* sp : dlg.findChildren<QDoubleSpinBox*>()) if (sp->suffix() == " nm") sp->setValue(lam);
+        dlg.resize(620, dlg.sizeHint().height());
+        dlg.show();
+        const QString out = QString::fromLocal8Bit(argv[3]);
+        QTimer::singleShot(200, [&] {
+            dlg.grab().save(out + "_dialog.png");
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text().startsWith("Compute")) b->click();
+            const auto res = dlg.results();
+            auto lr = Eels::logRatio(*ll);
+            auto stat = [](const std::vector<float>& v) {
+                double m = 0; for (float x : v) m += x; m /= double(v.size());
+                double sd = 0; for (float x : v) sd += (x - m) * (x - m); return std::pair{m, std::sqrt(sd / double(v.size()))};
+            };
+            const auto [me, se] = stat(lr.tOverLambda);
+            std::printf("EELS  t/λ %.3f ± %.3f  → t %.1f ± %.1f nm\n", me, se, me * lam, se * lam);
+            if (res.size() < 2) { std::printf("EFTEM: no result\n"); app.quit(); return; }
+            const auto [mf, sf] = stat(res[0]->px);
+            std::vector<float> diff(lr.tOverLambda.size());
+            for (size_t i = 0; i < diff.size(); ++i) diff[i] = res[0]->px[i] - lr.tOverLambda[i];
+            const auto [md, sdd] = stat(diff);
+            std::printf("EFTEM t/λ %.3f ± %.3f  → t %.1f ± %.1f nm   (%s, %s)\nEFTEM − EELS per pixel: %.3f ± %.3f\n", mf, sf, mf * lam, sf * lam,
+                        qPrintable(res[0]->title), qPrintable(res[1]->title), md, sdd);
+            // EELS and EFTEM at each slit of EFTEM_SLITS (default "10,20") side by side, same colour scale (viridis), ×5
+            std::vector<std::pair<QString, std::vector<float>>> panels{{"EELS (log-ratio)", lr.tOverLambda}};
+            for (const QString& w : qEnvironmentVariable("EFTEM_SLITS", "10,20").split(',')) {
+                const double sw = w.toDouble();
+                auto z = Eels::windowImage(*ll, -sw / 2, sw / 2);
+                auto r = Eels::eftemLogRatio(*unf, *z);
+                const auto [m2, s2] = stat(r->px);
+                std::printf("EFTEM slit %4.0f eV: t/λ %.3f ± %.3f (EELS %.3f)\n", sw, m2, s2, me);
+                panels.push_back({QString("EFTEM, %1 eV slit").arg(sw, 0, 'f', 0), r->px});
+            }
+            float lo = 1e9f, hi = -1e9f;
+            for (auto& [n, v] : panels) for (float x : v) { lo = std::min(lo, x); hi = std::max(hi, x); }
+            DisplayParams dp;
+            dp.vmin = lo; dp.vmax = hi; dp.colormap = 4;
+            const int k = 5, W = ll->w * k, H = ll->h * k, pad = 30, top = 60, bar = 26, np = int(panels.size());
+            QImage fig(np * W + (np + 1) * pad, top + H + pad + bar + 60, QImage::Format_RGB32);
+            fig.fill(QColor(255, 255, 255));
+            QPainter p(&fig);
+            QFont f("Roboto Condensed");
+            f.setPixelSize(30); f.setBold(true);
+            p.setFont(f);
+            p.setPen(Qt::black);
+            for (int i = 0; i < np; ++i) {
+                const int x0 = pad + i * (W + pad);
+                const auto [m3, s3] = stat(panels[size_t(i)].second);
+                p.drawText(QRect(x0, 10, W, top - 10), Qt::AlignCenter, panels[size_t(i)].first);
+                p.drawImage(QRect(x0, top, W, H), Render::toQImage(*Eels::mapImage(*ll, panels[size_t(i)].second, "t/λ"), dp));
+                QFont g = f; g.setPixelSize(26); p.setFont(g);
+                p.fillRect(QRect(x0 + 8, top + H - 44, 200, 36), QColor(0, 0, 0, 150));
+                p.setPen(Qt::white);
+                p.drawText(QRect(x0 + 8, top + H - 44, 200, 36), Qt::AlignCenter, QString("mean %1").arg(m3, 0, 'f', 3));
+                p.setPen(Qt::black);
+                p.setFont(f);
+            }
+            ImageData ramp; ramp.width = 512; ramp.height = 1; ramp.px.resize(512);
+            for (int i = 0; i < 512; ++i) ramp.px[size_t(i)] = lo + (hi - lo) * float(i) / 511.f;
+            const QRect br(pad, top + H + pad, np * W + (np - 1) * pad, bar);
+            p.drawImage(br, Render::toQImage(ramp, dp));
+            p.drawRect(br.adjusted(0, 0, -1, -1));
+            f.setPixelSize(26); f.setBold(false); p.setFont(f);
+            p.drawText(QRect(pad, br.bottom() + 6, 300, 40), Qt::AlignLeft | Qt::AlignTop, QString::number(lo, 'f', 2));
+            p.drawText(QRect(br.right() - 300, br.bottom() + 6, 300, 40), Qt::AlignRight | Qt::AlignTop, QString::number(hi, 'f', 2));
+            p.drawText(QRect(pad, br.bottom() + 6, br.width(), 40), Qt::AlignHCenter | Qt::AlignTop, "t/λ");
+            p.end();
+            fig.save(out + "_compare.png");
+            app.quit();
+        });
+        app.exec();
+        return 0;
+    }
+    if (argc >= 3 && QString(argv[1]) == "--eelstest") {  // EELS core on a DM file; env EELS_OUT=dir (raw .f32 maps + CSV spectra),
+        // EELS_EDGES="Ti L2,3;O K;Al K", EELS_COMP=TiO2, EELS_RHO=4.23, EELS_ALIGN=0|1, EELS_METHOD=0|1 (log-LSQ | two-area)
+        QGuiApplication g(argc, argv);
+        QString err;
+        auto dm = GatanDM::open(QString::fromLocal8Bit(argv[2]), &err);
+        if (!dm) { std::printf("open failed: %s\n", qPrintable(err)); return 1; }
+        const QString out = qEnvironmentVariable("EELS_OUT");
+        if (!out.isEmpty()) QDir().mkpath(out);
+        auto writeF32 = [&](const QString& name, const std::vector<float>& v) {
+            if (out.isEmpty()) return;
+            QFile f(out + "/" + name);
+            if (f.open(QIODevice::WriteOnly)) f.write(reinterpret_cast<const char*>(v.data()), qint64(v.size() * sizeof(float)));
+        };
+        auto writeCsv = [&](const QString& name, const std::vector<double>& x, const std::vector<std::vector<double>>& ys) {
+            if (out.isEmpty()) return;
+            QFile f(out + "/" + name);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+            for (size_t i = 0; i < x.size(); ++i) {
+                QString l = QString::number(x[i], 'g', 9);
+                for (auto& y : ys) l += "," + QString::number(i < y.size() ? y[i] : std::nan(""), 'g', 9);
+                f.write((l + "\n").toUtf8());
+            }
+        };
+        auto stats = [](const std::vector<float>& v) {
+            double s = 0, mn = 1e300, mx = -1e300; int k = 0;
+            for (float x : v) if (std::isfinite(x)) { s += x; mn = std::min(mn, double(x)); mx = std::max(mx, double(x)); ++k; }
+            return QString("mean %1  min %2  max %3  (%4 px)").arg(k ? s / k : 0, 0, 'g', 6).arg(mn, 0, 'g', 6).arg(mx, 0, 'g', 6).arg(k);
+        };
+        Eels::DataPtr ll, hl;
+        for (auto& e : dm->eels) {
+            const Eels::Microscope m = Eels::microscopeFrom(e->meta.get());
+            std::printf("EELS '%s'  %d×%d×%d  E %.3f … %.3f eV (%.4f eV/ch)  %s  exposure %.4g s  E0 %.0f kV α %.2f β %.2f mrad\n",
+                        qPrintable(e->name), e->w, e->h, e->n, e->e0, e->energy(e->n - 1), e->de, e->lowLoss ? "low loss" : "core loss",
+                        e->exposure, m.e0keV, m.alpha, m.beta);
+            if (e->pixels() > 1) (e->lowLoss ? ll : hl) = e;
+        }
+        QElapsedTimer t;
+        const int method = qEnvironmentVariableIntValue("EELS_METHOD");
+        if (ll) {
+            t.start();
+            auto z = Eels::zlpMap(*ll);
+            std::printf("ZLP position: %s  (%lld ms)\n", qPrintable(stats(z)), t.elapsed());
+            writeF32("zlp.f32", z);
+            const auto sumll = ll->sum();
+            std::printf("ZLP FWHM (sum spectrum): %.3f eV\n", Eels::zlpFwhm(sumll.data(), ll->n, ll->e0, ll->de));
+            if (qEnvironmentVariable("EELS_ALIGN", "1") == "1") {
+                t.start();
+                Eels::shiftSpectra(*ll, z);
+                if (hl) Eels::shiftSpectra(*hl, z);
+                auto z2 = Eels::zlpMap(*ll);
+                std::printf("after alignment: ZLP %s  (%lld ms)\n", qPrintable(stats(z2)), t.elapsed());
+            }
+            t.start();
+            auto lr = Eels::logRatio(*ll);
+            std::printf("t/λ: %s  (%lld ms)\nthreshold: %s\n", qPrintable(stats(lr.tOverLambda)), t.elapsed(), qPrintable(stats(lr.threshold)));
+            writeF32("tl.f32", lr.tOverLambda);
+            writeF32("thr.f32", lr.threshold);
+            const auto m = Eels::microscopeFrom(ll->meta.get());
+            const auto comp = Eels::parseComposition(qEnvironmentVariable("EELS_COMP", "TiO2"));
+            const double zeff = Eels::zeffMalis(comp);
+            const double rho = qEnvironmentVariable("EELS_RHO", "4.23").toDouble();
+            std::printf("composition %s → Z_eff %.3f; λ Malis %.2f nm (β %.2f mrad); λ Iakoubovskii %.2f nm (ρ %.3f), angular correction ×%.4f; mixture density %.3f\n",
+                        qPrintable(comp.ok() ? comp.describe() : comp.error), zeff, Eels::mfpMalis(m.e0keV, m.beta, zeff), m.beta,
+                        Eels::mfpIakoubovskii(rho, m.e0keV), rho, Eels::iakoubovskiiAngularCorrection(rho, m.e0keV, m.alpha, m.beta), Eels::densityMixture(comp));
+            for (const char* c : {"Ti-6Al-4V", "Al2O3", "Fe 70 Cr 18 Ni 12", "Ca(OH)2", "(Ti0.5Al0.5)N", "Xx2O"}) {
+                auto cc = Eels::parseComposition(c);
+                std::printf("  parse '%s': %s  Z_eff %.3f  ρ_mix %.3f\n", c, qPrintable(cc.ok() ? cc.describe() : cc.error), Eels::zeffMalis(cc), Eels::densityMixture(cc));
+            }
+            // Fourier-log of the sum spectrum
+            const auto sum = ll->sum();
+            double I0 = 0;
+            t.start();
+            const auto ssd = Eels::fourierLog(sum, ll->e0, ll->de, false, &I0);
+            std::printf("Fourier-log (sum): I0 %.6g, t/λ(sum) %.4f  (%lld ms)\n", I0, Eels::logRatioSpectrum(sum, ll->e0, ll->de), t.elapsed());
+            writeCsv("ll_sum_flog.csv", ll->axis(), {sum, ssd});
+            t.start();
+            auto fsi = Eels::fourierLogSI(*ll);
+            std::printf("Fourier-log SI: %lld ms\n", t.elapsed());
+            if (fsi) writeCsv("ll_px_40_45_flog.csv", ll->axis(), {ll->spectrum(40, 45), fsi->spectrum(40, 45)});
+        }
+        if (hl) {
+            QStringList edges = qEnvironmentVariable("EELS_EDGES", "Ti L2,3;O K;Al K").split(';', Qt::SkipEmptyParts);
+            const auto sum = hl->sum();
+            auto printFound = [](const char* what, const std::vector<Eels::EdgeCandidate>& f) {
+                std::printf("auto edges (%s):\n", what);
+                for (auto& c : f) {
+                    std::printf("  %7.1f eV (peak %7.1f, w %4.1f)  %6.1fσ  jump %.3f  best %.3f :", c.energy, c.peak, c.width, c.significance, c.jump, c.best);
+                    for (auto& [e, sc] : c.matches) std::printf("  %s %.0f (%.2f)", qPrintable(e.label()), e.onset, sc);
+                    std::printf("\n");
+                }
+            };
+            const double sens = qEnvironmentVariable("EELS_SENS", "6").toDouble();
+            QElapsedTimer ft; ft.start();
+            printFound("HL sum", Eels::findEdges(sum, hl->e0, hl->de, sens));
+            std::printf("  (%lld ms)\n", ft.elapsed());
+            printFound("HL pixel 40,45", Eels::findEdges(hl->spectrum(40, 45), hl->e0, hl->de, sens));
+            {   // 5×5 region
+                auto r = hl->sum(QRect(30, 30, 5, 5));
+                printFound("HL 5x5 region", Eels::findEdges(r, hl->e0, hl->de, sens));
+            }
+            std::printf("edges in %.0f–%.0f eV: ", hl->e0, hl->energy(hl->n - 1));
+            int shown = 0;
+            for (const auto& e : Eels::edgesIn(hl->e0, hl->energy(hl->n - 1))) if (shown++ < 400) std::printf("%s %.0f, ", qPrintable(e.label()), e.onset);
+            std::printf("\n");
+            for (const QString& ed : edges) {
+                const int z = Xray::zOf(ed.section(' ', 0, 0));
+                Eels::Edge edge;
+                for (auto& e : Eels::edgesOf(z)) if (e.shell == ed.section(' ', 1)) edge = e;
+                if (!edge.z) { std::printf("no edge %s\n", qPrintable(ed)); continue; }
+                std::vector<double> others;
+                for (const QString& o2 : edges)
+                    for (auto& e2 : Eels::edgesOf(Xray::zOf(o2.section(' ', 0, 0)))) if (e2.shell == o2.section(' ', 1)) others.push_back(e2.onset);
+                const auto w = Eels::defaultWindows(edge, hl->e0, hl->energy(hl->n - 1), others);
+                t.start();
+                auto r = Eels::edgeMap(*hl, w, Eels::BgMethod(method));
+                std::vector<double> bg;
+                Eels::PowerLaw p;
+                const double I = Eels::edgeSpectrum(sum, hl->e0, hl->de, w, Eels::BgMethod(method), &bg, &p);
+                std::printf("%s (onset %.1f eV): bg %.1f–%.1f, signal %.1f–%.1f eV; sum spectrum: r %.4f, I %.6g\n   map: %s  (%lld ms)\n   jump: %s\n",
+                            qPrintable(edge.label()), edge.onset, w.bg0, w.bg1, w.sig0, w.sig1, p.r, I, qPrintable(stats(r.signal)), t.elapsed(), qPrintable(stats(r.jump)));
+                QString tag = edge.label(); tag.replace(' ', '_').replace(',', "");
+                writeF32("map_" + tag + ".f32", r.signal);
+                writeCsv("hl_sum_" + tag + ".csv", hl->axis(), {sum, bg});
+                // EFTEM three-window from SI slices (two pre-edge windows + one post-edge window, equal widths)
+                const double wdt = std::min(20.0, (w.bg1 - w.bg0) / 2);
+                auto p1 = Eels::windowImage(*hl, w.bg1 - 2 * wdt, w.bg1 - wdt), p2 = Eels::windowImage(*hl, w.bg1 - wdt, w.bg1);
+                auto po = Eels::windowImage(*hl, w.sig0, w.sig0 + wdt);
+                auto tw = Eels::eftemThreeWindow(*p1, w.bg1 - 1.5 * wdt, *p2, w.bg1 - 0.5 * wdt, *po, w.sig0 + 0.5 * wdt);
+                auto jr = Eels::eftemJumpRatio(*po, *p2);
+                if (tw) { std::printf("   EFTEM 3-window (from SI slices, %.0f eV wide): %s\n   EFTEM jump ratio: %s\n", wdt, qPrintable(stats(tw->px)), qPrintable(stats(jr->px))); writeF32("eftem3_" + tag + ".f32", tw->px); }
+            }
+            if (ll) {
+                // Fourier-ratio on the Ti L edge: background-subtracted sum spectrum, deconvolved with the low-loss sum
+                Eels::Edge edge;
+                for (auto& e : Eels::edgesOf(22)) if (e.shell == "L2,3") edge = e;
+                const auto w = Eels::defaultWindows(edge, hl->e0, hl->energy(hl->n - 1));
+                std::vector<double> bg;
+                Eels::edgeSpectrum(sum, hl->e0, hl->de, w, Eels::BgMethod(method), &bg);
+                std::vector<double> sub(sum.size(), 0.0);
+                const int c0 = hl->channel(w.bg0);
+                for (size_t c = size_t(c0); c < sum.size(); ++c) sub[c] = std::isfinite(bg[c]) ? sum[c] - bg[c] : 0;
+                t.start();
+                const auto fr = Eels::fourierRatio(sub, hl->e0, ll->sum(), ll->e0, hl->de);
+                std::printf("Fourier-ratio (Ti L2,3, sum): %lld ms\n", t.elapsed());
+                writeCsv("hl_sum_TiL_fratio.csv", hl->axis(), {sub, fr});
+                t.start();
+                auto frsi = Eels::fourierRatioSI(*hl, *ll);
+                std::printf("Fourier-ratio SI (raw core loss): %lld ms\n", t.elapsed());
+            }
+        }
+        for (auto& e : dm->eels)
+            if (e->pixels() == 1) {
+                const auto s = e->spectrum(0, 0);
+                std::printf("spectrum '%s': ZLP %.3f eV, FWHM %.3f eV, t/λ %.4f\n", qPrintable(e->name), Eels::zlpPosition(s.data(), e->n, e->e0, e->de),
+                            Eels::zlpFwhm(s.data(), e->n, e->e0, e->de), e->lowLoss ? Eels::logRatioSpectrum(s, e->e0, e->de) : std::nan(""));
+                if (!e->lowLoss)
+                    for (auto& c : Eels::findEdges(s, e->e0, e->de, qEnvironmentVariable("EELS_SENS", "6").toDouble())) {
+                        std::printf("  auto edge %7.1f eV  %5.1fσ  jump %.3f :", c.energy, c.significance, c.jump);
+                        for (auto& [ed, sc] : c.matches) std::printf("  %s %.0f (%.2f)", qPrintable(ed.label()), ed.onset, sc);
+                        std::printf("\n");
+                    }
+            }
+        return 0;
+    }
+    if (argc >= 3 && QString(argv[1]) == "--dmtest") {  // Gatan DM3/DM4 reader check (env DM_GREP=regex dumps matching tags)
         QGuiApplication g(argc, argv);
         for (int a = 2; a < argc; ++a) {
             const QString path = QString::fromLocal8Bit(argv[a]);
@@ -1087,7 +1661,16 @@ int main(int argc, char** argv) {
                             im->reciprocal ? " (reciprocal)" : "", mn, mx, sum / im->px.size());
                 for (const auto& [k, v] : im->properties) if (!k.startsWith("§")) std::printf("      %s: %s\n", qPrintable(k), qPrintable(v));
             }
-            for (const auto& sp : dm->spectra) std::printf("  spectrum '%s' %zu ch, %.4g keV/ch\n", qPrintable(sp->title), sp->counts.size(), sp->dispersion);
+            for (const auto& sp : dm->spectra) std::printf("  spectrum '%s' %zu ch, %.4g keV/ch, offset %.5g keV\n", qPrintable(sp->title), sp->counts.size(), sp->dispersion, sp->offset);
+            if (qEnvironmentVariableIsSet("DM_GREP") && dm->tags) {  // tag leaves whose path matches (regex, case-insensitive)
+                const QRegularExpression rx(qEnvironmentVariable("DM_GREP"), QRegularExpression::CaseInsensitiveOption);
+                std::function<void(const nlohmann::json&, const std::string&)> walk = [&](const nlohmann::json& j, const std::string& p) {
+                    if (j.is_object()) { for (auto it = j.begin(); it != j.end(); ++it) walk(it.value(), p + "/" + it.key()); }
+                    else if (j.is_array()) { if (j.size() <= 8) for (size_t i = 0; i < j.size(); ++i) walk(j[i], p + "[" + std::to_string(i) + "]"); }
+                    else if (rx.match(QString::fromStdString(p)).hasMatch()) std::printf("    %s = %s\n", p.c_str(), j.dump().substr(0, 120).c_str());
+                };
+                walk(*dm->tags, "");
+            }
             for (const auto& n : dm->notes) std::printf("  note: %s\n", qPrintable(n));
             QImage th = GatanDM::readThumbnail(path);
             std::printf("  thumbnail: %dx%d\n", th.width(), th.height());
@@ -1398,16 +1981,36 @@ int main(int argc, char** argv) {
     QApplication::setApplicationVersion(BV_VERSION);
     QApplication::setDesktopFileName("opentem");
     QApplication::setWindowIcon(QIcon(":/icon.png"));
+
+    // One window: files opened from the file manager pile up in the running OpenTEM.
+    // `--new-window` (or OPENTEM_NEW_WINDOW=1) starts a separate one.
+    QStringList args = app.arguments().mid(1);
+    const bool newWindow = args.removeAll("--new-window") > 0 || qEnvironmentVariableIsSet("OPENTEM_NEW_WINDOW");
+    QStringList files;
+    for (const QString& a : args)
+        if (QFileInfo::exists(a)) files << QFileInfo(a).absoluteFilePath();
+    QLocalServer* single = nullptr;
+    if (!newWindow) {
+        if (SingleInstance::sendToRunning(files)) return 0;  // fast path: a window is already there
+        // Election: launches started at the same moment (several files double-clicked) take turns, so exactly
+        // one becomes the window and the others hand their files to it. QLockFile clears locks of dead processes.
+        QLockFile lock(QDir::temp().filePath(SingleInstance::name() + ".lock"));
+        lock.setStaleLockTime(0);
+        const bool locked = lock.tryLock(10000);
+        if (SingleInstance::sendToRunning(files)) return 0;  // the winner is listening now
+        single = SingleInstance::listen(&app);
+        if (locked) lock.unlock();
+    }
+
     Theme::apply(app);
     Proc::init();
 
     MainWindow w;
     FileOpenFilter fileOpen(&w);
     app.installEventFilter(&fileOpen);
-    w.show();
-    QStringList args = app.arguments().mid(1);
+    if (single && single->isListening()) SingleInstance::accept(single, &w);
+    if (QGuiApplication::platformName() != "offscreen") w.show();  // offscreen: single-window tests (GL needs a screen)
     // Start clean; only open what was passed (e.g. double-clicked .emd file).
-    for (const QString& a : args)
-        if (QFileInfo::exists(a)) w.openPath(a);
+    for (const QString& f : files) w.openPath(f);
     return app.exec();
 }

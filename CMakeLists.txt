@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(OpenTEM VERSION 0.1.0 LANGUAGES C CXX)
+project(OpenTEM VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +64,7 @@ add_executable(opentem
   src/io/SiPresets.h src/io/SiPresets.cpp
   src/io/GatanDM.h src/io/GatanDM.cpp
   src/core/InSitu.h src/core/InSitu.cpp
+  src/core/Eels.h src/core/Eels.cpp
   src/core/Expr.h src/core/Expr.cpp
   src/io/VeloxEmd.h src/io/VeloxEmd.cpp
   src/io/Export.h src/io/Export.cpp
@@ -76,7 +77,7 @@ add_executable(opentem
   src/ui/DisplayPanel.h src/ui/DisplayPanel.cpp
   src/ui/ExperimentsPanel.h src/ui/ExperimentsPanel.cpp
   src/ui/ProcessingPanel.h src/ui/ProcessingPanel.cpp
-  src/ui/SignalTab.h src/ui/SignalTab.cpp
+  src/ui/SignalTab.h src/ui/SignalTab.cpp src/ui/ExtSources.h
   src/ui/Theme.h src/ui/Theme.cpp
   src/ui/PeriodicTable.h src/ui/PeriodicTable.cpp
   src/ui/SpectrumImageTab.h src/ui/SpectrumImageTab.cpp
@@ -87,6 +88,7 @@ add_executable(opentem
   src/ui/SaedTab.h src/ui/SaedTab.cpp
   src/ui/ParticleTab.h src/ui/ParticleTab.cpp
   src/ui/InSituTab.h src/ui/InSituTab.cpp src/ui/SaedPhaseFinder.cpp
+  src/ui/EelsTab.h src/ui/EelsTab.cpp src/ui/EftemDialog.h src/ui/EftemDialog.cpp
   src/ui/StatusLight.h src/ui/StatusLight.cpp
   src/ui/ExportDialog.h src/ui/ExportDialog.cpp
   src/ui/QuantPanel.h src/ui/QuantPanel.cpp

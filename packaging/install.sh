@@ -32,12 +32,20 @@ THEME="$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -
 for TD in "$HOME/.local/share/icons/$THEME" "$HOME/.icons/$THEME"; do
   [ -n "$THEME" ] && [ -f "$TD/index.theme" ] || continue
   for sub in mimes/scalable mimetypes/scalable scalable/mimetypes; do
-    if [ -d "$TD/$sub" ] && [ ! -L "$TD/${sub%%/*}" ]; then
-      install -m644 resources/icons/mime/*.svg "$TD/$sub/"
-      gtk-update-icon-cache -q -f "$TD" >/dev/null 2>&1 || true
+    # Variants such as WhiteSur-light symlink their folders to the base theme: install into the real folder.
+    if [ -d "$TD/$sub" ]; then
+      install -m644 resources/icons/mime/*.svg "$(readlink -f "$TD/$sub")/"
       break
     fi
   done
+done
+# Every user theme that now sees the icons (directly or through symlinks, e.g. WhiteSur, -light, -dark) needs its own
+# icon-theme.cache rebuilt: GTK trusts a theme's cache and ignores files missing from it (12-04: icons vanished after
+# switching WhiteSur → WhiteSur-light, whose March cache had no opentem-* entries).
+for TD in "$HOME/.local/share/icons"/*/ "$HOME/.icons"/*/; do
+  [ -f "$TD/index.theme" ] && [ -f "$TD/icon-theme.cache" ] || continue
+  [ -n "$(find -L "$TD" -maxdepth 3 -name 'opentem-emd.*' -print -quit 2>/dev/null)" ] || continue
+  gtk-update-icon-cache -q -f "$TD" >/dev/null 2>&1 || true
 done
 # .emd → application/x-velox-emd; .dm3/.dm4 → image/x-dm3 / image/x-dm4 (the names Fiji also uses, so both apps
 # stay in "Open with"). Weight 60 beats the default 50 of other definitions of the same globs.
@@ -86,7 +94,7 @@ Type=Application
 Name=OpenTEM
 GenericName=TEM/STEM/EDX data viewer
 Comment=Fast native viewer for Velox .emd and Gatan .dm3/.dm4 electron microscopy data
-Exec=$PREFIX/opentem %f
+Exec=$PREFIX/opentem %F
 Icon=$HOME/.local/share/icons/hicolor/256x256/apps/opentem.png
 Terminal=false
 Categories=Science;Physics;Graphics;Viewer;

@@ -22,7 +22,13 @@
 \newunicodechar{δ}{\ensuremath{\delta}}
 \newunicodechar{″}{\ensuremath{{}^{\prime\prime}}}
 \newunicodechar{▾}{\ensuremath{\scriptstyle\blacktriangledown}}
+\newunicodechar{▲}{\ensuremath{\scriptstyle\blacktriangle}}
+\newunicodechar{▼}{\ensuremath{\scriptstyle\blacktriangledown}}
+\newunicodechar{✕}{\ensuremath{\times}}
 \newunicodechar{π}{\ensuremath{\pi}}
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{ρ}{\ensuremath{\rho}}
+\newunicodechar{Σ}{\ensuremath{\Sigma}}
 \newunicodechar{′}{\ensuremath{'}}
 \newunicodechar{›}{\ensuremath{\,\rangle\,}}
 \newunicodechar{↑}{\ensuremath{\uparrow}}
@@ -32,7 +38,9 @@
 \newunicodechar{≈}{\ensuremath{\approx}}
 \newunicodechar{⟨}{\ensuremath{\langle}}
 \newunicodechar{⟩}{\ensuremath{\rangle}}
+\newunicodechar{⚠}{\textcolor{bvorange}{\faExclamationTriangle}}
 \usepackage{xcolor}
+\usepackage{fontawesome5}
 \usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{fadings,shadows.blur,calc,positioning}
@@ -168,7 +176,7 @@
   \node[anchor=north west,text=bvcyan,font=\fontfamily{Roboto-LF}\fontseries{lc}\selectfont\fontsize{30}{32}\selectfont] (sub) at ([yshift=-2pt]title.south west) {User Manual};
   \node[anchor=north west,text=white!75,font=\condensed\fontsize{15}{19}\selectfont,text width=11cm,align=left] (tag) at ([yshift=-14pt]sub.south west)
     {Open-source analysis of electron-microscopy data — TEM · STEM · EDX · DPC · SAED · in situ · 4D-STEM · bubbles, voids, precipitates \& grains};
-  \node[anchor=north west,text=bvgold,font=\condensedbf\fontsize{12}{14}\selectfont] at ([yshift=-10pt]tag.south west) {Version 0.1.0 \quad·\quad November 2026};
+  \node[anchor=north west,text=bvgold,font=\condensedbf\fontsize{12}{14}\selectfont] at ([yshift=-10pt]tag.south west) {Version 0.2.0 \quad·\quad November 2026};
   % fan of screenshots
   \begin{scope}[shift={([xshift=10.3cm,yshift=10.7cm]current page.south west)}]
     \node[rotate=6,inner sep=0pt,blur shadow={shadow blur steps=10,shadow opacity=60},draw=bvviolet,line width=0.8pt] at (4.75,1.4) {\includegraphics[width=9cm]{fig/pt_bubbles.png}};
@@ -205,10 +213,11 @@
   \item \ui{In situ TEM}: heating movies synchronised with the heating log, with drift correction and labelled video export.
   \item \ui{4D-STEM / SPED}: virtual bright and dark field, Bragg peaks, strain maps, and phase and orientation maps.
   \item \ui{Bubbles, voids, precipitates \& grains}: size distributions, number density, swelling, precipitate shape and alignment, and ASTM E112 grain size.
+  \item \ui{EELS and EFTEM}: zero-loss alignment, thickness maps for an element, alloy or compound, Fourier-log and Fourier-ratio deconvolution, automatic edge search, edge and jump-ratio maps, and EFTEM three-window maps.
 \end{itemize}
 
 \section{How this manual is organised}
-Chapters~2–5 cover the parts every user needs: installing, the main window, opening data, display, processing and export. Chapters~6–11 each describe one \emph{workspace} (module), with a step-by-step guide. Chapter~12 has worked examples on real data, including a click-by-click reproduction of a published 4D-STEM phase map (Thronsen et al.\ 2024). The appendices list the keyboard shortcuts and file types, and describe how \BV{} was tested, including the security tests.
+Chapters~2–5 cover the parts every user needs: installing, the main window, opening data, display, processing and export. Chapters~6–12 each describe one \emph{workspace} (module), with a step-by-step guide. Chapter~13 has worked examples on real data, including a click-by-click reproduction of a published 4D-STEM phase map (Thronsen et al.\ 2024). The appendices list the keyboard shortcuts and file types, and describe how \BV{} was tested, including the security tests.
 
 \begin{tip}
 Hover the mouse over almost any control in \BV{} and a tooltip explains what it does and when to change it. The manual and the tooltips are written to work together.
@@ -283,7 +292,7 @@ When \BV{} starts without a file, the centre shows the \BV{} and [X-MAT] logos. 
 \section{The parts of the window}
 \begin{itemize}
   \item \ui{Menu bar} — File, View, Processing, Analysis, Modules, EDX, Help.
-  \item \ui{Toolbar} — open file and folder; the three mouse tools \emph{Pan}~(\kbd{H}), \emph{Rectangle}~(\kbd{R}) and \emph{Line}~(\kbd{L}); fit to window; scale bar on/off; FFT; crop; Gaussian filter; export. At the right end, one button per analysis module, the same as in \menu{Modules}: SAED indexing, DPC, bubbles / voids / precipitates / grains, EDX spectrum imaging, 4D-STEM and in situ heating. The X-MAT logo at the far right opens the [X-MAT] website, \href{https://x-mat.unileoben.ac.at}{[x-mat.unileoben.ac.at]}.
+  \item \ui{Toolbar} — open file and folder; the three mouse tools \emph{Pan}~(\kbd{H}), \emph{Rectangle}~(\kbd{R}) and \emph{Line}~(\kbd{L}); fit to window; scale bar on/off; FFT; crop; Gaussian filter; export. At the right end, one button per analysis module, the same as in \menu{Modules}: SAED indexing, DPC, bubbles / voids / precipitates / grains, EDX spectrum imaging, 4D-STEM, in situ heating and EELS. The X-MAT logo at the far right opens the [X-MAT] website, \href{https://x-mat.unileoben.ac.at}{[x-mat.unileoben.ac.at]}.
   \item \ui{Experiments} (right) — every opened file, or every supported file of a folder (\menu{Open folder…}). Click one to switch to it; type in the filter box to find files (e.g.\ “SI”, “DPC”, “48000”). The three buttons next to \menu{Open folder…} choose the view (next section).
   \item \ui{Tabs} (centre) — one tab per image or spectrum in the file, lettered A, B, C…. Workspaces (EDX, DPC, SAED, in situ, 4D-STEM, particles) appear as extra tabs.
   \item \ui{Settings} (left) — \emph{Display Settings} (histogram, levels, gamma, colour map, Live FFT), \emph{Object Properties} (calibration, statistics, microscope and acquisition metadata) and \emph{Processing Settings} (the parameters of a processed image, editable afterwards).
@@ -329,6 +338,23 @@ The filter box works in all three views.
 \begin{tip}[Compare like with like]
 Right-click any view › \emph{Synchronize Zoom}: all views then zoom and pan together, so the same feature stays under the cursor in every signal. This is the quickest way to compare HAADF and BF, a raw and a filtered image, or two time steps.
 \end{tip}
+
+\section{Two views in one tab}\label{sec:twoviews}
+Layouts tile different tabs. Sometimes you want one tab split in two instead: the image next to its FFT, next to an image from another tab, or two maps of the same workspace. Images of the same size zoom and pan together (as long as \emph{Synchronize Zoom} is on), so the same feature stays under the cursor; an FFT or an image of another size keeps its own zoom.
+
+\ui{Choose what goes on the right.} The list above the right half starts with \emph{Tab › …}: every image open in another tab, in this experiment or another one (named \emph{file › tab}). For workspaces it is the map shown in them: the EELS thickness map, the 4D-STEM phase map, the EDX map selected. Image tabs follow the other tab live: a new frame there shows here too. The list is read each time you open it, so tabs opened later appear in it.
+\begin{itemize}
+  \item \ui{Image tabs: side view.} Right-click the image › \emph{Side view: FFT / filter next to the image}, or \menu{View › Side view} (\kbd{Ctrl+Shift+V}). The right half shows another tab (\emph{Tab › B: BF}), or one processing operation, run live with its default settings: the FFT (of the rectangle selection, if there is one), a filter, denoising, CLAHE, edges, a threshold… Pick it in the list above the view. It follows the image: a new frame or a new selection is processed again. \emph{Open as tab} turns it into an ordinary processed tab, whose settings you can then change; \emph{✕} closes the side view.
+  \item \ui{EELS: Two maps.} The right panel has its own map list (thickness next to Ti L\textsubscript{2,3}, for example), plus the other tabs, such as the ADF survey image of the same area. A pixel or region picked on either map gives the spectrum, and the rectangle is drawn on both (on images of the spectrum-image size).
+  \item \ui{EDX: Two views.} The colour mix on the left, one element map (or the HAADF / BF reference, or another tab) at full size on the right, in its own colour. A rectangle drawn on either gives the area spectrum.
+  \item \ui{In situ: Two views} (next to the playback speed). Two detectors of the same scan locked to the same frame, for example DF4 and BF, or the frames without filters next to the filtered ones. Drift correction applies to both; each keeps its own contrast. (Other tabs are not offered here: they have no frames to lock to.)
+  \item \ui{4D-STEM} already shows up to six maps at once (the list next to \emph{Maps} above the map panels).
+\end{itemize}
+\shot{sideview-tab.png}{Side view of the HAADF tab with \emph{Tab › B: BF} on the right: the two signals of one acquisition, zoomed and panned together.}
+\shot{sideview.png}{Side view on a HAADF image: the image (left) and CLAHE of it, computed live (right).}
+\shot{eels-split.png}{EELS with \emph{Two maps}: thickness (left) and Ti L\textsubscript{2,3} signal (right). The 30\,×\,30\,px region is drawn on both, and its spectrum is shown below.}
+\shot{edx-split.png}{EDX with \emph{Two views}: the colour mix and the Ti K$\alpha$ map at full size.}
+\shot{insitu-split.png}{In situ with \emph{Two views}: DF4 (left) and BF (right) of the same STEM movie, at the same frame.}
 
 \section{Selections, profiles and statistics}
 \begin{itemize}
@@ -400,12 +426,12 @@ Filters change intensities. Measure on the original image (or on a calibrated, l
 % ================================================================
 \chapter{Opening data and exporting}
 \section{Opening}
-\menu{File › Open file…} (\kbd{Ctrl+O}) opens \texttt{.emd}, \texttt{.dm3}, \texttt{.dm4}, \texttt{.blo}, \texttt{.mib} and \texttt{.h5}; double-clicking a file in the file manager works too. \BV{} then opens what the file contains:
+\menu{File › Open file…} (\kbd{Ctrl+O}) opens \texttt{.emd}, \texttt{.dm3}, \texttt{.dm4}, \texttt{.blo}, \texttt{.mib} and \texttt{.h5}; double-clicking a file in the file manager works too. Files opened this way all go into the same \BV{} window, which comes to the front; start \texttt{opentem --new-window} if you want a second, separate window. \BV{} then opens what the file contains:
 \begin{itemize}
   \item images become tabs; calibrated diffraction patterns also get an \emph{SAED} tab;
   \item an EDX spectrum image opens the \emph{EDX} workspace;
   \item a DPC (vector) image opens the \emph{DPC analysis} tab;
-  \item a long image series (movie) opens the \emph{In situ} workspace;
+  \item a long image series (movie) opens the \emph{In situ} workspace (simultaneous STEM detectors share one tab; a camera movie of another size gets its own);
   \item a 4D-STEM scan opens the \emph{4D-STEM} workspace.
 \end{itemize}
 The \emph{Bubbles, voids, precipitates \& grains} workspace never opens by itself. Start it from the \menu{Modules} menu when you need it (Chapter~11).
@@ -425,7 +451,7 @@ The \emph{Bubbles, voids, precipitates \& grains} workspace never opens by itsel
 \section{Making element maps}
 \begin{enumerate}
   \item Open an \texttt{.emd} file containing a spectrum image. The \emph{EDX} tab opens with the elements saved by Velox.
-  \item Click elements in the \emph{periodic table} (bottom right) to add or remove maps, or press \emph{Auto ID} to identify them from the sum spectrum.
+  \item Click elements in the \emph{periodic table} (in the Settings panel) to add or remove maps, or press \emph{Auto ID} to identify them from the sum spectrum. Right-click an element to choose its X-ray line (Section~\ref{sec:edxlines}).
   \item Choose what the maps show: \emph{Counts}, \emph{Net} (background removed), \emph{wt\%} or \emph{at\%}. \emph{Frames} restricts the frame range and \emph{Pre-filter σ} smooths the maps.
   \item Click maps in the browser to add them to, or remove them from, the \emph{colour mix}. \emph{Palette} recolours all maps; it offers scientific and art-inspired palettes and your own.
 \end{enumerate}
@@ -436,6 +462,17 @@ The \emph{Bubbles, voids, precipitates \& grains} workspace never opens by itsel
   \item Draw a line (\kbd{L}) for a composition profile along it.
   \item The table gives the net counts, wt\% and at\% with ±2σ counting errors. The method is standardless Cliff–Lorimer with theoretical sensitivities: semi-quantitative, but consistent from map to map.
   \item \menu{EDX › Save EDX settings as preset…} stores the elements, colours, palette, filters and quantification model, so the next dataset looks the same with one click. A preset can also be applied automatically to every new spectrum image.
+\end{itemize}
+
+\section{Choosing X-ray lines and line overlaps}\label{sec:edxlines}
+Each element is mapped and quantified with one X-ray line. By default this is the strongest line below 12 keV: Kα, or Lα for heavier elements, or Mα. Right-click an element in the periodic table to choose another line.
+\shot{edx-lines.png}{Right-click menu of Fe in the periodic table: every line of Fe that can be used, by family, each flagged where it overlaps a line of another selected element (here Fe Kα and Mn Kβ). Right: the warning under the quantification table.}
+\begin{itemize}
+  \item The menu lists the lines of each family (K, L, M) that lie inside the spectrum and are excited at the beam energy, so a line above the spectrum range or above E\textsubscript{0} cannot be chosen. \emph{Automatic} returns to the default line. Choosing a line also selects the element.
+  \item The element's map, its tile, the spectrum table and the quantification all use the chosen line. Hover over an element to see which line it is quantified with. Elements on a line you chose are underlined in the periodic table, and the line is saved in EDX presets.
+  \item \textbf{Line overlaps.} \BV{} compares the quantified line of every selected element with all lines of the other selected elements. Lines closer than one detector FWHM (about 130 eV at Mn Kα) are flagged: ⚠ in the line menu, an orange ⚠ in the \emph{Line} column of the table (its tooltip lists the overlapping lines) and an orange warning under the table. Typical cases are Ti Kβ / V Kα, Mn Kβ / Fe Kα, and S Kα / Mo Lα / Pb Mα.
+  \item Hovering over an element also lists \emph{close lines} of elements you have not selected. These are possible interferences to check against the spectrum before you trust a map.
+  \item An overlap inflates the net counts of the line, because the window counts both peaks. Choose a line without overlap where one exists (Pb Lα instead of Pb Mα next to S), or switch on \emph{Optimized fit} in \emph{EDX Quantification}, which fits the line families of all selected elements together and separates overlapping peaks.
 \end{itemize}
 
 \section{Colour palettes}
@@ -528,8 +565,28 @@ Some precipitates have no deposited structure (θ″, θ′, δ′, δ, L1\texts
   \item The heating log (\path{FusionAX_...csv}) is found automatically, or use \emph{Import log}. Without an AXON file, import a simple CSV or \emph{Build log from expressions}. For example, \texttt{min(25 + 2*t, 1200)} describes a ramp capped at 1200\,°C.
   \item Check the \emph{synchronisation}: the video start and end on the log timeline come from the two computers' clocks. Correct them from your notes if needed.
   \item Click a plot to jump to that moment. Choose the label (temperature, time, frame), its position, size and colour.
+  \item Next to \emph{Time}, choose \emph{seconds}, \emph{minutes} or \emph{hours}. The unit applies to the label (on screen and in exported videos), the plot axes and every time readout, for example \texttt{t = 3.25 min}. Long heating runs read better in minutes or hours.
   \item \emph{Estimate drift} and \emph{Apply correction}, then export MP4, WebM, GIF, AVI or PNG frames at any speed and resolution.
 \end{enumerate}
+
+\section{Filters}
+The \emph{Filters (screen and export)} box applies image filters to every frame of the movie, both on screen and in the exported video.
+\begin{itemize}
+  \item \emph{Add filter ▾} offers the filters of the \menu{Processing} menu that keep the image size: smoothing (Gaussian, median, mean), denoising (non-local means, bilateral, anisotropic diffusion, Wiener, hot/dead pixels, scan lines), contrast (CLAHE, equalisation), FFT low-, high- and band-pass, lattice and periodic-noise filters, morphology, thresholds and arithmetic.
+  \item Filters run from top to bottom, after the drift correction. Use ▲ ▼ to change the order, the tick box to switch one off and ✕ to remove it. Select a filter to change its settings; the frame updates as you type.
+  \item \emph{Also use the filters for drift tracking} measures the drift on the filtered frames. This helps with noisy dark-field signals: on a DF4 movie, non-local means plus CLAHE brought the measured drift from 192\,px (noise-driven) down to 44\,px.
+  \item The filters are remembered for each file. Changing them resets the fixed contrast, because filters change the intensity range.
+\end{itemize}
+Slow filters (non-local means on large frames) also slow down playback and export; switch them off while you browse.
+
+\section{Several detectors and cameras}
+A STEM movie often records several detectors at once, for example BF and DF4 or HAADF. They share one \emph{In situ} tab: choose the signal under \emph{Data › Detector}. All detectors use the same frame times, log synchronisation and drift correction. Each one keeps its own fixed contrast.
+\begin{itemize}
+  \item Drift is measured on the detector shown and applied to all of them. Track the one with the clearest structure; in a BF/DF pair that is often BF.
+  \item \emph{Export video › Detectors › All detectors side by side} writes one panel per detector with the same frames, crop and scale bar. The data label goes on the first panel, and each panel is named in a free corner.
+  \item \emph{Fixed} contrast is taken from a reference frame. If the signal changes strongly during the experiment, for example after a detector gain change, go to a representative frame and press \emph{Set contrast from this frame}.
+  \item A TEM camera movie (Ceta, OneView, CCD) has its own image size and frame count. If a file holds a camera movie and another series, each gets its own \emph{In situ} tab, named after its detector or camera.
+\end{itemize}
 
 % ================================================================
 \chapter{4D-STEM / SPED}
@@ -541,7 +598,7 @@ Some precipitates have no deposited structure (θ″, θ′, δ′, δ, L1\texts
   \item \emph{Bragg peaks} → \emph{Strain}: fit the lattice (auto, or pick g1 and g2) and compute εxx, εyy, εxy and rotation maps relative to a reference region.
   \item \emph{Phase and orientation}: load CIF phases and match templates. For precipitates in a matrix, set the matrix phase and the allowed zone axes (\emph{matrix mode}).
 \end{enumerate}
-\shot[0.8\linewidth]{screenshot-4dstem-phase.png}{Phase map of an Al–Cu–Li SPED scan (Thronsen et al., Ultramicroscopy 2024): Al matrix, T\textsubscript{1} and θ′ in two orientations. 98.4\,\% agreement with the published ground truth; the recipe is in Section~12.1.}
+\shot[0.8\linewidth]{screenshot-4dstem-phase.png}{Phase map of an Al–Cu–Li SPED scan (Thronsen et al., Ultramicroscopy 2024): Al matrix, T\textsubscript{1} and θ′ in two orientations. 98.4\,\% agreement with the published ground truth; the recipe is in Section~13.1.}
 
 % ================================================================
 \chapter{Bubbles, voids, precipitates \& grains}
@@ -623,6 +680,93 @@ Two neighbouring grains with a similar grey level show no visible boundary, and 
 The measured diameter is the \emph{projected} diameter and depends on defocus: Fresnel fringes make bubbles look larger further from focus. Use one modest defocus for a whole series. Bubbles overlapping in projection count as one, so prefer thin areas. Swelling assumes spheres and the thickness you typed, and the thickness is usually the largest uncertainty. Always report N, the region area and the parameters; the summary export contains all three.
 \end{caution}
 
+% ================================================================
+\chapter{EELS and EFTEM}
+\shot{eels.png}{The EELS workspace on a dual-EELS spectrum image (80\,×\,90 pixels, low loss and high loss, 300\,kV): thickness map after zero-loss alignment, and the mean high-loss spectrum with the Ti L\textsubscript{2,3} background and signal windows and the fitted power law.}
+Gatan \texttt{.dm3}/\texttt{.dm4} files with EELS data open in the \emph{EELS analysis} tab: spectrum images (dual EELS: low loss and high loss of the same scan) or single spectra, such as the ones saved by the DigitalMicrograph spectrum picker. The tab is also in \menu{Modules › EELS analysis} and on the toolbar.
+\begin{enumerate}
+  \item Check \emph{Data and microscope}: beam energy E\textsubscript{0}, convergence α and collection β are read from the Gatan tags. Correct them if your file does not have them (an orange note says so).
+  \item Press \emph{Align ZLP}. Every pixel's zero-loss peak is found (maximum, sub-channel) and that pixel's low-loss \emph{and} high-loss spectra are shifted so the peak sits at 0\,eV. This removes the energy drift along the scan and calibrates the energy axis. The box shows the shifts applied and the energy resolution (FWHM of the summed ZLP). \emph{Undo} returns to the data as recorded; the drift map stays as \emph{ZLP position before alignment}.
+  \item Click a pixel of the map to see its spectrum, or choose \emph{Region (drag)} and drag a rectangle (the spectrum is then the mean per pixel). \emph{Whole scan} shows the mean of all pixels. Choose low loss, high loss or a deconvolved result under \emph{Spectrum}.
+  \item Compute the thickness, deconvolve, and map the edges, as described below. Every result is a map in the \emph{Map} list. \emph{Open as image tab} turns the shown map into an ordinary image tab, with export, colour bar, filters and line profiles.
+\end{enumerate}
+
+\section{Thickness}
+The relative thickness comes from the log-ratio method, t/λ = ln(I\textsubscript{total}/I\textsubscript{0}). I\textsubscript{0} is the zero-loss intensity, integrated up to the point where the spectrum stops falling after the peak (the same rule as exSpy). To get t in nm you need the inelastic mean free path λ, and \BV{} offers two ways to estimate it:
+\begin{itemize}
+  \item \emph{Iakoubovskii et al.\ (2008)} uses the density of the specimen. With \emph{Angular correction} on, t/λ is corrected for the convergence and collection angles, as in exSpy. This is the better choice for most materials.
+  \item \emph{Malis et al.\ (1988)} uses an effective atomic number Z\textsubscript{eff} = Σ f\,Z\textsuperscript{1.3} / Σ f\,Z\textsuperscript{0.3} (atomic fractions f) and the collection angle β.
+\end{itemize}
+Both work for an element, an alloy or a compound. Choose a \emph{Material} preset (oxides, nitrides, carbides, steels, Ti-6Al-4V, Inconel 718, Zircaloy-4, aluminium alloys…), or type the \emph{Composition}:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{>{\ttfamily}p{4.4cm} X}
+\toprule
+\normalfont\condensedbf You type & \normalfont\condensedbf Read as\\
+\midrule
+TiO2, Al2O3, (Ti0.5Al0.5)N & a chemical formula (atoms)\\
+Ti-6Al-4V, Al-5.6Zn-2.5Mg-1.6Cu & an alloy: the first element is the balance; numbers in wt\% or at\% (the menu next to the box)\\
+Fe 70 Cr 18 Ni 12, \ Fe:70, Cr:18 & a list of elements and amounts (wt\% or at\%)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The box below shows the composition in at\% and its Z\textsubscript{eff}. For alloys, \emph{From composition} estimates the density by the rule of mixtures (1/ρ = Σ w\textsubscript{i}/ρ\textsubscript{i}). For compounds, use a preset or type the density, because a compound is not a mixture of its elements.
+\begin{caution}[Thickness]
+The log-ratio method is reliable up to about t/λ = 3; thicker areas are flagged. The mean free path carries the largest uncertainty, often 10--20\,\%: the two models gave 153\,nm and 108\,nm for TiO\textsubscript{2} at 300\,kV. Name the model in your report and give t/λ alongside t.
+\end{caution}
+A step-by-step recipe for thickness maps and measurements, from EELS and from EFTEM, with the slit-width check, is in Section~\ref{sec:thickrecipe}.
+
+\section{Fourier-log and Fourier-ratio}
+\begin{itemize}
+  \item \emph{Fourier-log} removes plural scattering from the low loss. The result is the single-scattering distribution (SSD), with the zero-loss peak removed. Tick \emph{Fourier-log SSD} to overlay it on any low-loss spectrum. \emph{Fourier-log (whole SI)} adds \emph{Low loss — Fourier-log SSD} to the spectrum list.
+  \item \emph{Fourier-ratio} deconvolves each core-loss spectrum with the low loss of the same pixel, then reconvolves with a Gaussian of the ZLP width. This sharpens the edges of thick areas. It needs the low and high loss on the same pixel grid and the same eV per channel. Tick \emph{Maps from the Fourier-ratio data} to map the edges after deconvolution.
+\end{itemize}
+
+\section{Finding edges automatically}
+\shot{eels-autoedges.png}{\emph{Find edges automatically} on the whole scan: C\,K, Ti L\textsubscript{2,3} and O\,K are found and ticked. The selected result (O\,K) is marked ▲ on the spectrum, here with its background and signal windows and the fitted power law.}
+You do not have to know in advance which elements are there. \emph{Find edges automatically}, in the \emph{Core-loss edges} box, searches the spectrum shown: one pixel, a region, or the whole scan.
+\begin{enumerate}
+  \item Show the whole scan (or a large region) for the best sensitivity: a single pixel only reveals the strongest edges.
+  \item Press \emph{Find edges automatically}. Every edge-like rise of the spectrum is listed with its onset, a list of the tabulated edges that fit it (most likely first) and its strength, and is marked ▲ on the plot. Click a row to zoom the plot to it.
+  \item Check each result on the spectrum. Confident results are ticked. Untick a false one, or open its list and pick another edge if you know better.
+  \item Press \emph{Add the ticked elements}. Their edges go into the edge table below, ready for maps.
+\end{enumerate}
+How it works:
+\begin{itemize}
+  \item An edge is a sudden rise of the intensity above the smooth power-law background. \BV{} follows the slope of the spectrum on a log-log scale and looks for jumps that stand out from the counting noise. The \emph{Threshold} (6\,σ by default) sets how far above the noise a rise must be: lower it to find weaker edges, at the price of more false alarms.
+  \item Each rise is compared with the edge onsets of the Gatan EELS Atlas, for every element and every shell (K, L, M, N, O).
+  \item The ranking uses more than the energy:
+  \begin{itemize}
+    \item the edge shape: a sharp rise fits a K edge or the white lines of a transition metal, not a delayed M\textsubscript{4,5} edge;
+    \item whether the element's other edges in the energy range are also present;
+    \item whether the element is common in specimens.
+  \end{itemize}
+  At 455\,eV, for example, Ti L\textsubscript{2,3} (456\,eV) is preferred to In M\textsubscript{4,5} (443\,eV), whose rise would be much slower.
+  \item Wiggles just after a strong edge are its fine structure (white lines, ELNES). They are not reported as new edges.
+\end{itemize}
+\begin{caution}[Automatic edge search]
+The search suggests; you decide. It finds edges that rise clearly above the noise. It can miss weak edges, especially when they sit on the tail of a stronger one, and it cannot tell elements apart when their onsets coincide, for example N\,K (401\,eV) and Sc L\textsubscript{2,3} (402\,eV). On the test spectrum image it found C, Ti and O. The weak Al\,K edge is not above the noise in that scan, so it was not reported. In \texttt{-{}-selftest} it finds the three edges of a synthetic spectrum, and reports no confident edge in 20 spectra without edges.
+\end{caution}
+
+\section{Edges and maps}
+\begin{enumerate}
+  \item Type the elements (\texttt{Ti O Al}) and press \emph{Add}, use \emph{Periodic table…}, or add the results of the automatic search. Their major edges in the high-loss range (K, L\textsubscript{2,3}, M\textsubscript{4,5}, N\textsubscript{4,5}…, onsets from the Gatan EELS Atlas) go into the table and are marked on the spectrum. Click the spectrum to list the tabulated edges near that energy, or tick \emph{Mark every tabulated edge in view}.
+  \item Select an edge in the table. The plot zooms to it and shows the background window (blue), the signal window (green) and the fitted power law. Double-click a cell to change a window; \emph{Subtract it} shows the edge alone.
+  \item Choose the background model: a power law fitted by log-log least squares, or Egerton's two-area method. Then press \emph{Compute edge maps}. For each edge you get the background-subtracted signal, the jump ratio (mean after the edge ÷ mean before it), and the exponent r of the background.
+\end{enumerate}
+\begin{tip}
+Background windows are placed so they stay clear of the lower edges in the table: O K sits on the tail of Ti L\textsubscript{2,3}, for example. Where an edge is weak or sits on another edge's tail, the signal map turns noisy or negative and the result box warns you. Widen the windows, or select a region: its mean spectrum is much less noisy than one pixel. Elemental quantification with cross-sections is not included yet.
+\end{tip}
+\shot[0.85\linewidth]{eels-spectrum.png}{A single spectrum (DigitalMicrograph picker) after ZLP alignment: Ti L\textsubscript{2,3} at its tabulated onset (456\,eV), with the pre-edge power law.}
+
+\section{EFTEM}
+\menu{Modules › EFTEM maps from filtered images…} works on energy-filtered images that are already open, from one file or several. The energy loss of each image is read from the Gatan tags where it is stored.
+\begin{itemize}
+  \item \emph{Jump ratio}: post-edge image ÷ pre-edge image. It is robust and needs no energies, but it is not proportional to the amount of the element.
+  \item \emph{Three-window map}: a power law I = A\,E\textsuperscript{−r} is drawn through two pre-edge images at E\textsubscript{1}\,$<$\,E\textsubscript{2}, extrapolated to the post-edge energy E\textsubscript{3} and subtracted. This also gives a map of r.
+  \item \emph{Relative thickness}: t/λ = ln(unfiltered ÷ zero-loss). Give λ (for example from the EELS tab) to get t in nm.
+\end{itemize}
+The images must have the same size, exposure and slit width, and be aligned. Results open as new image tabs.
+
 \input{examples}
 
 % ================================================================
@@ -641,6 +785,7 @@ The measured diameter is the \emph{projected} diameter and depends on defocus: F
 \kbd{Home} & fit every view & \kbd{Esc} & clear selections\\
 \kbd{Ctrl+Alt+1…} & window layouts & \kbd{Ctrl+Shift+I} & index diffraction pattern\\
 \kbd{Alt+Return} & properties (metadata) & \kbd{Ctrl+Shift+H} & in situ TEM\\
+\kbd{Ctrl+Shift+V} & side view (FFT / filter) & & \\
 \midrule
 \multicolumn{4}{l}{\condensedbf\color{bvcyandark} Bubbles, voids, precipitates \& grains}\\
 \kbd{Ctrl+Alt+B} & open the workspace & \kbd{Ctrl+R} & run detection\\
@@ -658,7 +803,7 @@ The measured diameter is the \emph{projected} diameter and depends on defocus: F
 \normalfont\condensedbf Extension & \normalfont\condensedbf Format & \normalfont\condensedbf What you get\\
 \midrule
 .emd & Velox EMD (HDF5) & images, image series (movies), DPC signals, EDX spectrum images and spectra, diffraction patterns, with all metadata\\
-.dm3, .dm4 & Gatan DigitalMicrograph & images, stacks and diffraction patterns with calibration and tags; a folder of DM frames as an in situ movie\\
+.dm3, .dm4 & Gatan DigitalMicrograph & images, stacks and diffraction patterns with calibration and tags; EELS spectrum images (dual EELS) and spectra; a folder of DM frames as an in situ movie\\
 .blo & NanoMegas & 4D-STEM / SPED scans, memory-mapped\\
 .mib & Quantum Detectors Merlin & 4D-STEM scans with 8-, 16- or 32-bit frames; enter calibration, energy and precession, which the file does not store\\
 \_master.h5, .hdf5 & Dectris ARINA & 4D-STEM scans, bitshuffle-LZ4 compressed\\
@@ -690,15 +835,17 @@ The measured diameter is the \emph{projected} diameter and depends on defocus: F
 \BV{} contains its own test modes, which run from the command line without opening a window. Anyone can repeat them on their own data:
 \begin{code}opentem -{}-selftest file.emd \hfill\textit{every processing operation, EDX decoding}\\
 opentem -{}-saedtest pattern.emd phase.cif … \hfill\textit{SAED centre, spots, rings, indexing}\\
-opentem -{}-fourdtest scan.mib phase.cif … \hfill\textit{4D-STEM peaks, strain, phase, orientation}\end{code}
+opentem -{}-fourdtest scan.mib phase.cif … \hfill\textit{4D-STEM peaks, strain, phase, orientation}\\
+opentem -{}-eelstest si.dm4 \hfill\textit{EELS: ZLP, thickness, deconvolution, edges, EFTEM}\end{code}
 Before release 0.1.0 these tests were run on real data with the code that was published:
 \begin{itemize}
   \item \textbf{Processing.} All 49 operations of \texttt{-{}-selftest} pass on a 2048\,×\,2048 HAADF image.
   \item \textbf{EDX.} The decoded sum spectrum equals the sum spectrum stored in the file, channel by channel. Quantification stays stable when the maps are switched between counts, net counts, at\% and wt\%.
   \item \textbf{SAED.} An Al ⟨110⟩ spot pattern is indexed as Al [011], with 35 of 40 automatically detected spots matched (rms 1.05\,\%).
-  \item \textbf{4D-STEM.} The published benchmark of Thronsen et al.\ (2024) is reproduced at 98.4\,\% (Chapter~12).
+  \item \textbf{4D-STEM.} The published benchmark of Thronsen et al.\ (2024) is reproduced at 98.4\,\% (Chapter~13).
   \item \textbf{DigitalMicrograph.} 16 DM3/DM4 files from two microscopes open with the same dimensions, calibrations and metadata as before the security fixes below.
   \item \textbf{In situ.} A 34\,GB heating movie opens in seconds and is synchronised with its heating log, with drift correction.
+  \item \textbf{EELS (0.2.0).} Checked against exSpy 2.6 on a dual-EELS spectrum image: identical t/λ when the zero-loss peaks are aligned the same way, Fourier-log and Fourier-ratio spectra with r = 0.999 and 0.998, and Ti L\textsubscript{2,3} maps with r = 0.994. \texttt{-{}-selftest} also recovers t/λ = 1.000 from a synthetic spectrum built with t/λ = 1, and the automatic edge search finds exactly the three edges of a synthetic core-loss spectrum with no false edge in 20 edge-free spectra (details in \texttt{docs/EELS.md}).
 \end{itemize}
 
 \section{Security tests}
@@ -728,7 +875,7 @@ If a file makes \BV{} crash, hang or use all the memory, please report it as des
 
 It was made at [X-MAT] by Matheus A.\ Tunes and Martin Hasenburger, with Claude Opus 5.5 (Anthropic). If \BV{} helps your work, please cite it as: Tunes, M.\,A., \& Hasenburger, M. (2026). \emph{OpenTEM: an open-source, native platform for fast and reproducible analysis of electron-microscopy data} (Version 0.1.0) [Computer software]. Zenodo. \href{https://doi.org/10.5281/zenodo.24593252}{https://doi.org/10.5281/zenodo.24593252}. \BV{} online: \href{https://tinyurl.com/OpenTEM}{\textcolor{bvcyan}{tinyurl.com/OpenTEM}}.
 
-\BV{} is built on Qt~6, HDF5, FFTW, libtiff, nlohmann-json and OpenMP. The third-party components, their licences and the sources of the colour maps and palettes are listed in \texttt{THIRD\_PARTY\_NOTICES.md}; security problems can be reported as described in \texttt{SECURITY.md}. Crystal structures come from CIF files and the Crystallography Open Database. The 4D-STEM data shown in this manual are from E.~Thronsen, T.~Bergh, T.\,I.~Thorsen, E.\,F.~Christiansen, J.~Frafjord, P.~Crout, A.\,T.\,J.~van Helvoort, P.\,A.~Midgley and R.~Holmestad, \emph{Ultramicroscopy} 255 (2024) 113861, doi:10.1016/j.ultramic.2023.113861; data set doi:10.5281/zenodo.6645396 (CC~BY~4.0).
+\BV{} is built on Qt~6, HDF5, FFTW, libtiff, nlohmann-json and OpenMP. The third-party components, their licences and the sources of the colour maps and palettes are listed in \texttt{THIRD\_PARTY\_NOTICES.md}; security problems can be reported as described in \texttt{SECURITY.md}. Crystal structures come from CIF files and the Crystallography Open Database. EELS edge onsets are those of the Gatan EELS Atlas, as tabulated in exSpy (HyperSpy project). The 4D-STEM data shown in this manual are from E.~Thronsen, T.~Bergh, T.\,I.~Thorsen, E.\,F.~Christiansen, J.~Frafjord, P.~Crout, A.\,T.\,J.~van Helvoort, P.\,A.~Midgley and R.~Holmestad, \emph{Ultramicroscopy} 255 (2024) 113861, doi:10.1016/j.ultramic.2023.113861; data set doi:10.5281/zenodo.6645396 (CC~BY~4.0).
 
 {\small Velox, Talos and Ceta are trademarks of Thermo Fisher Scientific; Gatan and DigitalMicrograph are trademarks of Gatan, Inc.; NanoMegas, Quantum Detectors (Merlin) and Dectris (ARINA) are names of their respective owners. They are named only to describe file compatibility. \BV{} is not affiliated with or endorsed by any electron-microscopy company.}
 

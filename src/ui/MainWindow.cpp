@@ -8,6 +8,8 @@
 #include "SignalTab.h"
 #include "SpectrumImageTab.h"
 #include "DpcTab.h"
+#include "EelsTab.h"
+#include "EftemDialog.h"
 #include "ExportDialog.h"
 #include "core/Colormaps.h"
 #include "io/Figure.h"
@@ -46,6 +48,8 @@
 #include <QSettings>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QTabBar>
+#include <QPointer>
 #include <QTabWidget>
 #include "TileTabs.h"
 #include "SaedTab.h"
@@ -241,6 +245,21 @@ static QIcon moduleIcon(int kind) {
             p.drawPath(fl);
             break;
         }
+        case 6: {  // EELS: zero-loss peak, plasmon and an edge with a shaded window
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(90, 200, 255, 70));
+            p.drawRect(QRectF(24, 6, 10, 30));
+            QPainterPath s;
+            s.moveTo(3, 35);
+            s.lineTo(6, 34); s.lineTo(8, 5); s.lineTo(10, 34); s.lineTo(13, 28); s.lineTo(16, 32);
+            s.lineTo(24, 33); s.lineTo(25, 20); s.lineTo(30, 25); s.lineTo(37, 29);
+            p.setPen(QPen(acc, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(s);
+            p.setPen(QPen(ink, 1.6));
+            p.drawLine(QPointF(3, 36), QPointF(37, 36));
+            break;
+        }
     }
     return QIcon(pm);
 }
@@ -271,6 +290,38 @@ static constexpr int kDockStateVersion = 2;  // 2: Settings on the left, Experim
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("OpenTEM");
+    // images of the open tabs, offered as the second half of split views (side view, EELS / EDX right panel)
+    extSourceProvider() = [this](const QWidget* exclude) {
+        QList<ExtSource> out;
+        auto addWorkspace = [&](const QString& name, auto* t) {
+            QPointer<QWidget> p(t);
+            using T = std::remove_pointer_t<decltype(t)>;
+            ImagePtr im = t->selectedImage();
+            if (!im) return;
+            out.push_back({name + " — " + im->title,
+                           [p] { auto* w = qobject_cast<T*>(p.data()); return w ? w->selectedImage() : ImagePtr(); },
+                           [p] { auto* w = qobject_cast<T*>(p.data()); return w ? w->selectedDisplay() : DisplayParams{}; }, {}});
+        };
+        for (auto it = m_experiments.begin(); it != m_experiments.end(); ++it) {
+            const QString pre = it.key() == m_currentPath ? QString() : QFileInfo(it.key()).completeBaseName() + " › ";
+            TileTabs* tabs = it->tabs;
+            for (int i = 0; i < tabs->count(); ++i) {
+                QWidget* w = tabs->widget(i);
+                if (w == exclude) continue;
+                const QString name = pre + tabs->tabBar()->tabText(i);
+                if (auto* st = qobject_cast<SignalTab*>(w)) {
+                    if (!st->isImage() || !st->image()) continue;
+                    QPointer<SignalTab> p(st);
+                    out.push_back({name, [p] { return p ? p->image() : ImagePtr(); }, [p] { return p ? p->display() : DisplayParams{}; }, st});
+                } else if (auto* e = qobject_cast<EelsTab*>(w)) addWorkspace(name, e);
+                else if (auto* s = qobject_cast<SpectrumImageTab*>(w)) addWorkspace(name, s);
+                else if (auto* f = qobject_cast<FourDTab*>(w)) addWorkspace(name, f);
+                else if (auto* d = qobject_cast<DpcTab*>(w)) addWorkspace(name, d);
+                else if (auto* pt = qobject_cast<ParticleTab*>(w)) addWorkspace(name, pt);
+            }
+        }
+        return out;
+    };
     setWindowIcon(QIcon(":/icon.png"));
     m_stack = new QStackedWidget(this);
     m_welcome = new QWidget;
@@ -383,6 +434,7 @@ void MainWindow::buildDocks() {
     rl->addWidget(new Section("Object Properties", m_props));
     rl->addWidget(new Section("Processing Settings", m_procPanel));
     m_ptable = new PeriodicTable;
+    m_ptable->setLineChoice(true);
     m_ptableSection = new Section("Periodic Table (Spectrum Imaging)", m_ptable);
     rl->insertWidget(2, m_ptableSection);
     m_ptableSection->hide();
@@ -391,13 +443,20 @@ void MainWindow::buildDocks() {
     rl->insertWidget(3, m_quantSection);
     m_quantSection->hide();
     connect(m_quantPanel, &QuantPanel::changed, this, [this](const EdsQuant::Settings& s) {
-        if (auto* si = currentSi()) si->setQuantSettings(s);
-        else if (auto* t = currentTab(); t && t->spectrumView()) t->spectrumView()->setQuantSettings(s);
+        if (auto* si = currentSi()) { si->setQuantSettings(s); m_ptable->setLimits(s.e0, si->spectrumMaxKeV()); }
+        else if (auto* t = currentTab(); t && t->spectrumView()) {
+            t->spectrumView()->setQuantSettings(s);
+            m_ptable->setLimits(s.e0, t->spectrumView()->spectrumMaxKeV());
+        }
     });
     auto curSpec = [this]() -> SpectrumView* { auto* t = currentTab(); return t ? t->spectrumView() : nullptr; };
     connect(m_ptable, &PeriodicTable::toggled, this, [this, curSpec](int z, bool on) {
         if (auto* si = currentSi()) si->setElement(z, on);
         else if (auto* sv = curSpec()) sv->setElement(z, on);
+    });
+    connect(m_ptable, &PeriodicTable::lineChosen, this, [this, curSpec](int z, const QString& line) {
+        if (auto* si = currentSi()) si->setElementLine(z, line);
+        else if (auto* sv = curSpec()) sv->setElementLine(z, line);
     });
     connect(m_ptable, &PeriodicTable::autoIdRequested, this, [this, curSpec] {
         if (auto* si = currentSi()) si->autoIdentify();
@@ -428,6 +487,7 @@ void MainWindow::buildDocks() {
         else if (auto* sd = currentSaed()) sd->setSelectedDisplay(d);
         else if (auto* fd = currentFourD()) fd->setSelectedDisplay(d);
         else if (auto* pt = currentParticles()) pt->setSelectedDisplay(d);
+        else if (auto* et = currentEels()) et->setSelectedDisplay(d);
     });
     connect(m_procPanel, &ProcessingPanel::paramsChanged, this, [this](const QVariantMap& p) {
         if (auto* t = currentTab(); t && t->isDerived()) t->setParams(p);
@@ -574,6 +634,11 @@ void MainWindow::buildActions() {
         });
     }
     view->addAction("Home zoom — fit every view (Home)", QKeySequence(Qt::Key_Home), this, &MainWindow::homeZoom);
+    view->addAction("Side view: FFT / filter next to the image", QKeySequence("Ctrl+Shift+V"), this, [this] {
+        auto* t = currentTab();
+        if (!t || !t->isImage()) { statusBar()->showMessage("Side view works on image tabs. Workspaces (EELS, EDX, in situ) have a 'Two maps' / 'Two views' button.", 6000); return; }
+        QMetaObject::invokeMethod(t, [t] { if (t->hasSideView()) t->stopSideView(); else t->startSideView(); }, Qt::QueuedConnection);
+    });
     auto* aAuto = view->addAction("Auto contrast (A)", QKeySequence("A"), this, [this] { m_display->autoLevels(); });
     view->addAction("Clear selections (Esc)", this, [this] { if (auto* t = currentTab(); t && t->view()) t->view()->clearSelections(); });
     view->addAction("Properties… (full metadata)", QKeySequence("Alt+Return"), this, &MainWindow::showProperties);
@@ -701,7 +766,8 @@ void MainWindow::buildActions() {
     const QStringList modTips = {"SAED indexing of the current diffraction pattern (Ctrl+Shift+I)", "DPC analysis of the current DPC dataset",
                                  "Bubbles, voids, precipitates & grains on the current image (Ctrl+Alt+B)",
                                  "EDX spectrum-image analysis of the current dataset", "4D-STEM / SPED — open a dataset…",
-                                 "In situ TEM heating — current movie (Ctrl+Shift+H)"};
+                                 "In situ TEM heating — current movie (Ctrl+Shift+H)",
+                                 "EELS analysis of the current spectrum image or spectra (EFTEM maps: Modules menu)"};
     for (int k = 0; k < m_moduleActs.size(); ++k) {
         tb->addAction(m_moduleActs[k]);
         if (auto* w = tb->widgetForAction(m_moduleActs[k])) w->setToolTip(modTips[k]);
@@ -720,11 +786,12 @@ QList<ImageView*> MainWindow::allViews() const {
     for (auto& ex : m_experiments)
         for (int i = 0; i < ex.tabs->count(); ++i) {
             if (auto* st = qobject_cast<SignalTab*>(ex.tabs->widget(i)); st && st->view()) out << st->view();
-            if (auto* si = qobject_cast<SpectrumImageTab*>(ex.tabs->widget(i))) out << si->view();
+            if (auto* si = qobject_cast<SpectrumImageTab*>(ex.tabs->widget(i))) out << si->view() << si->view2();
             if (auto* dt = qobject_cast<DpcTab*>(ex.tabs->widget(i))) out += dt->views();
             if (auto* sd = qobject_cast<SaedTab*>(ex.tabs->widget(i))) out += sd->views();
             if (auto* is = qobject_cast<InSituTab*>(ex.tabs->widget(i))) out += is->views();
             if (auto* pt = qobject_cast<ParticleTab*>(ex.tabs->widget(i))) out += pt->views();
+            if (auto* et = qobject_cast<EelsTab*>(ex.tabs->widget(i))) out += et->views();
         }
     return out;
 }
@@ -823,6 +890,60 @@ ParticleTab* MainWindow::currentParticles() const {
     return qobject_cast<ParticleTab*>(it->tabs->currentWidget());
 }
 
+EelsTab* MainWindow::currentEels() const {
+    auto it = m_experiments.find(m_currentPath);
+    if (it == m_experiments.end()) return nullptr;
+    return qobject_cast<EelsTab*>(it->tabs->currentWidget());
+}
+
+void MainWindow::addEelsTab(Experiment& ex, QList<Eels::DataPtr> data, const QString& source, bool activate) {
+    auto* t = new EelsTab(std::move(data), source);
+    const int i = ex.tabs->insertTab(0, t, t->title());
+    ex.tabs->setTabToolTip(i, "EELS: zero-loss alignment, thickness (log-ratio), Fourier-log / Fourier-ratio deconvolution, edge maps");
+    for (ImageView* v : t->views()) {
+        wireView(v, ex.tabs);
+        v->setScaleBarVisible(m_scaleBarAct ? m_scaleBarAct->isChecked() : true);
+        v->setPickMode(true);
+    }
+    TileTabs* tw = ex.tabs;
+    connect(t, &EelsTab::openImageRequested, this, [this, tw](ImagePtr img) {
+        for (auto it = m_experiments.begin(); it != m_experiments.end(); ++it)
+            if (it->tabs == tw) {
+                auto copy = std::make_shared<ImageData>(*img);
+                addTab(*it, new SignalTab(copy, 4), true);
+                break;
+            }
+    });
+    if (activate) ex.tabs->setCurrentIndex(i);
+}
+
+void MainWindow::openEftemDialog() {
+    // every open image of every file, the current file first
+    QList<QPair<QString, ImagePtr>> imgs;
+    auto collect = [&](const QString& path, const Experiment& ex) {
+        for (int i = 0; i < ex.tabs->count(); ++i)
+            if (auto* st = qobject_cast<SignalTab*>(ex.tabs->widget(i)); st && st->isImage() && st->rawImage() && !st->rawImage()->isComplex()) {
+                bool found = false;
+                const double e = Eels::imageEnergyLoss(*st->rawImage(), &found);
+                imgs << QPair<QString, ImagePtr>{QString("%1 — %2%3").arg(QFileInfo(path).fileName(), st->rawImage()->title,
+                                                                         found ? QString("  [%1 eV]").arg(e, 0, 'f', 1) : QString()), st->rawImage()};
+            }
+    };
+    if (auto it = m_experiments.find(m_currentPath); it != m_experiments.end()) collect(it.key(), *it);
+    for (auto it = m_experiments.begin(); it != m_experiments.end(); ++it)
+        if (it.key() != m_currentPath) collect(it.key(), *it);
+    if (imgs.size() < 2) {
+        QMessageBox::information(this, "EFTEM maps", "Open the energy-filtered images first (at least two: e.g. pre-edge and post-edge, "
+                                                     "or unfiltered and zero-loss). They can come from different files.");
+        return;
+    }
+    EftemDialog dlg(imgs, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    Experiment* ex = currentExperiment();
+    if (!ex) return;
+    for (auto& r : dlg.results()) addTab(*ex, new SignalTab(r, 4), true);
+}
+
 InSituTab* MainWindow::currentInSitu() const {
     auto it = m_experiments.find(m_currentPath);
     if (it == m_experiments.end()) return nullptr;
@@ -917,6 +1038,19 @@ void MainWindow::buildModulesMenu(QMenu* mod) {
         ex->tabs->setCurrentIndex(di);
     });
     mod->addSeparator();
+    auto* aEels = mod->addAction(moduleIcon(6), "EELS analysis — current spectrum image or spectra", this, [this] {
+        auto* ex = currentExperiment();
+        if (!ex) { statusBar()->showMessage("Open a Gatan .dm3 / .dm4 file with EELS data first.", 5000); return; }
+        for (int i = 0; i < ex->tabs->count(); ++i)
+            if (qobject_cast<EelsTab*>(ex->tabs->widget(i))) { ex->tabs->setCurrentIndex(i); return; }
+        statusBar()->showMessage("This file has no EELS data (energy-loss spectrum image or spectrum in eV).", 6000);
+    });
+    aEels->setToolTip("Zero-loss alignment, thickness from the log-ratio (element, alloy or compound), Fourier-log / Fourier-ratio, edge maps");
+    auto* aEftem = mod->addAction(moduleIcon(6), "EFTEM maps from filtered images…", this, [this] {
+        QMetaObject::invokeMethod(this, [this] { openEftemDialog(); }, Qt::QueuedConnection);
+    });
+    aEftem->setToolTip("Jump ratio, three-window elemental map and log-ratio thickness from open energy-filtered images");
+    mod->addSeparator();
     auto* aPart = mod->addAction("Bubbles, voids, precipitates && grains — current image", QKeySequence("Ctrl+Alt+B"), this, [this] {
         SignalTab* t = currentTab();
         if (!currentExperiment() || !t || !t->isImage() || !t->image()) {
@@ -993,7 +1127,7 @@ void MainWindow::buildModulesMenu(QMenu* mod) {
     aIs->setToolTip("Movie playback with the heating log (AXON): sync offsets, T/R/I/V/P plots, drift correction, labelled video export");
     aDpc->setToolTip("Field direction / strength maps, colour wheel and direction segmentation of the current DPC dataset");
     aEdx->setToolTip("Element maps, area spectra and quantification of the current EDX spectrum image");
-    m_moduleActs = {aSaed, aDpc, aPart, aEdx, a4d, aIs};
+    m_moduleActs = {aSaed, aDpc, aPart, aEdx, a4d, aIs, aEels};
     mod->addAction("In situ TEM — open movie file…", this, [this] {
         const QString f = QFileDialog::getOpenFileName(this, "In situ movie", m_currentPath.isEmpty() ? QDir::homePath() : QFileInfo(m_currentPath).absolutePath(),
                                                        "Movies (*.emd *.EMD *.dm3 *.DM3 *.dm4 *.DM4)");
@@ -1047,9 +1181,11 @@ void MainWindow::addSiTab(Experiment& ex, SpectrumImageTab* tab) {
     int t = 0;
     auto acts = m_toolGroup->actions();
     for (int k = 0; k < acts.size(); ++k) if (acts[k]->isChecked()) t = k;
-    tab->view()->setTool(ImageView::Tool(t));
-    tab->view()->setScaleBarVisible(m_scaleBarAct->isChecked());
-    wireView(tab->view(), ex.tabs);
+    for (ImageView* v : {tab->view(), tab->view2()}) {
+        v->setTool(ImageView::Tool(t));
+        v->setScaleBarVisible(m_scaleBarAct->isChecked());
+        wireView(v, ex.tabs);
+    }
     TileTabs* tw = ex.tabs;
     connect(tab, &SpectrumImageTab::status, this, [this](const QString& m) { statusBar()->showMessage(m, 6000); });
     connect(tab, &SpectrumImageTab::openAsImage, this, [this, tw](ImagePtr img, int cmap) {
@@ -1126,6 +1262,7 @@ void MainWindow::openFile(const QString& path) {
             L->spectra = dm->spectra;
             L->notes = dm->notes;
             L->movieFrames = dm->movieFrames;
+            L->eels = dm->eels;
             return L;
         }
         L->emd = VeloxEmd::open(path, &err);
@@ -1201,10 +1338,16 @@ void MainWindow::finishOpen() {
     for (auto& [idx, img] : L->images)
         if (img->reciprocal && !img->isComplex() && img->width >= 64) addSaedTab(e, img, false);
     // long image series (movie): in situ workspace, shown first
+    // one tab per group of simultaneous series: the STEM detectors of one scan share a tab (detector
+    // selector); a TEM camera movie of another size / length gets its own. DM data: one movie.
     if (L->movieFrames > 0) {
-        QString err;
-        if (auto mv = InSitu::Movie::open(path, &err)) addInSituTab(e, std::shared_ptr<InSitu::Movie>(mv.release()), true);
-        else statusBar()->showMessage("In situ workspace: " + err, 6000);
+        std::vector<int> groups = L->dm ? std::vector<int>{-1} : InSitu::Movie::seriesGroups(path, 101);
+        if (groups.empty()) groups.push_back(-1);
+        for (int gi = int(groups.size()) - 1; gi >= 0; --gi) {  // inserted at 0: longest ends up first
+            QString err;
+            if (auto mv = InSitu::Movie::open(path, &err, groups[size_t(gi)])) addInSituTab(e, std::shared_ptr<InSitu::Movie>(mv.release()), gi == 0);
+            else statusBar()->showMessage("In situ workspace: " + err, 6000);
+        }
     }
     if (L->eds) {
         auto* si = new SpectrumImageTab(L->eds, refs, L->mapElements, QFileInfo(path).fileName());
@@ -1217,6 +1360,7 @@ void MainWindow::finishOpen() {
     if (emd)
         for (const auto& s : emd->signalList()) nSI += s.kind == VeloxEmd::Signal::SpectrumImage;
     for (const auto& sp : L->spectra) addTab(e, new SignalTab(sp), false);  // DM spectra
+    if (!L->eels.isEmpty()) addEelsTab(e, L->eels, QFileInfo(path).fileName(), true);  // EELS workspace first
     if (!L->notes.isEmpty()) statusBar()->showMessage(L->notes.join("  "), 8000);
     e.tabs->setCells(windowLayouts()[size_t(m_layout)].cells);
     connect(e.tabs, &TileTabs::currentChanged, this, &MainWindow::onCurrentTabChanged);
@@ -1264,6 +1408,15 @@ void MainWindow::addTab(Experiment& ex, SignalTab* tab, bool activate) {
             for (auto it = m_experiments.begin(); it != m_experiments.end(); ++it)
                 if (it->tabs == tw) { addTab(*it, new SignalTab(img, cmap), true); break; }
         });
+        if (tab->view()) {
+            tab->view()->setOfferSideView(true);
+            connect(tab->view(), &ImageView::sideViewRequested, this, [tab] {
+                QMetaObject::invokeMethod(tab, [tab] { tab->startSideView(); }, Qt::QueuedConnection);  // GL widgets: not inside the menu
+            });
+        }
+        connect(tab, &SignalTab::processRequested, this, [this](const QString& op) { applyOp(op); });
+        if (qEnvironmentVariableIsSet("BV_SIDE") && tab->view())  // screenshot hook: side view with this operation on every image tab
+            QTimer::singleShot(200, tab, [tab] { tab->startSideView(qEnvironmentVariable("BV_SIDE")); });
         connect(tab, &SignalTab::cropViewCreated, this, [this](ImageView* v) {
             v->setScaleBarVisible(m_scaleBarAct->isChecked());
             connect(v, &ImageView::copyRequested, this, &MainWindow::copyView);
@@ -1343,6 +1496,17 @@ void MainWindow::onCurrentTabChanged() {
         refreshProperties();
         return;
     }
+    if (EelsTab* et = currentEels()) {
+        m_display->setTarget(et->selectedImage(), et->selectedDisplay());
+        m_procPanel->showOp(nullptr, {}, {});
+        m_tabConns[0] = connect(et, &EelsTab::selectionChanged, this, [this, et] {
+            m_display->setTarget(et->selectedImage(), et->selectedDisplay());
+            refreshProperties();
+        });
+        m_tabConns[1] = connect(et, &EelsTab::cursorInfo, m_cursorLabel, &QLabel::setText);
+        refreshProperties();
+        return;
+    }
     if (DpcTab* dt = currentDpc()) {
         m_display->setTarget(dt->selectedImage(), dt->selectedDisplay());
         m_procPanel->showOp(nullptr, {}, {});
@@ -1357,6 +1521,8 @@ void MainWindow::onCurrentTabChanged() {
     }
     if (si) {
         m_ptable->setSelected(si->elements());
+        m_ptable->setLines(si->elementLines());
+        m_ptable->setLimits(si->quantSettings().e0, si->spectrumMaxKeV());
         m_display->setTarget(si->selectedImage(), si->selectedDisplay());
         m_procPanel->showOp(nullptr, {}, {});
         m_tabConns[0] = connect(si, &SpectrumImageTab::selectionChanged, this, [this, si] {
@@ -1364,7 +1530,10 @@ void MainWindow::onCurrentTabChanged() {
             refreshProperties();
         });
         m_tabConns[1] = connect(si->view(), &ImageView::cursorInfo, m_cursorLabel, &QLabel::setText);
-        m_tabConns[2] = connect(si, &SpectrumImageTab::elementsChanged, this, [this, si] { m_ptable->setSelected(si->elements()); });
+        m_tabConns[2] = connect(si, &SpectrumImageTab::elementsChanged, this, [this, si] {
+            m_ptable->setSelected(si->elements());
+            m_ptable->setLines(si->elementLines());
+        });
         refreshProperties();
         return;
     }
@@ -1400,7 +1569,12 @@ void MainWindow::onCurrentTabChanged() {
             m_quantPanel->setShowPostFilter(false);
             m_quantPanel->setSettings(sv->quantSettings(), sv->quantDefaults());
             m_ptable->setSelected(sv->elements());
-            m_tabConns[4] = connect(sv, &SpectrumView::elementsChanged, this, [this, sv] { m_ptable->setSelected(sv->elements()); });
+            m_ptable->setLines(sv->elementLines());
+            m_ptable->setLimits(sv->quantSettings().e0, sv->spectrumMaxKeV());
+            m_tabConns[4] = connect(sv, &SpectrumView::elementsChanged, this, [this, sv] {
+                m_ptable->setSelected(sv->elements());
+                m_ptable->setLines(sv->elementLines());
+            });
         }
     }
     const Ops::Def* d = t->isDerived() ? Ops::find(t->opId()) : nullptr;
@@ -1418,6 +1592,7 @@ void MainWindow::refreshProperties() {
         else if (auto* sd = currentSaed()) pl = sd->properties();
         else if (auto* fd = currentFourD()) pl = fd->properties();
         else if (auto* pt = currentParticles()) pl = pt->properties();
+        else if (auto* et = currentEels()) pl = et->properties();
         if (!pl.isEmpty()) {
             QTreeWidgetItem* parent = nullptr;
             for (auto& [k, v] : pl) {

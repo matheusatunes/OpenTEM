@@ -1,5 +1,6 @@
 #include "SpectrumImageTab.h"
 #include "ImageView.h"
+#include "ExtSources.h"
 #include "SpectrumView.h"
 #include "Theme.h"
 #include "core/Colormaps.h"
@@ -8,6 +9,8 @@
 #include "core/Xray.h"
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QTimer>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
@@ -122,6 +125,17 @@ SpectrumImageTab::SpectrumImageTab(EdsPtr eds, QList<ImagePtr> refs, const QStri
     for (int i = 0; i < int(m_tiles.size()); ++i) if (m_tiles[size_t(i)].isElement) { m_sel = i; break; }
     if (m_sel < 0 && !m_tiles.empty()) m_sel = 0;
     m_mapTimer.start();  // first computation (also computes the sum spectrum)
+    if (qEnvironmentVariableIsSet("BV_SPLIT"))  // screenshot hook: two views, right = this tile name (e.g. "Ti Kα") or the first element
+        QTimer::singleShot(0, this, [this] {
+            const QString want = qEnvironmentVariable("BV_SPLIT");
+            for (int i = 0; i < int(m_tiles.size()); ++i) if (tileName(i) == want) m_right = i;
+            if (want.startsWith("tab=")) {  // another tab, e.g. BV_SPLIT="tab=A: HAADF"
+                const auto ext = extSources(this);
+                for (int k = 0; k < ext.size(); ++k)
+                    if (ext[k].title.endsWith(want.mid(4))) { m_rightExt = {ext[k].title, ext[k].image, ext[k].display}; m_right = -1; }
+            }
+            setSplit(true);
+        });
 }
 
 void SpectrumImageTab::buildUi() {
@@ -187,6 +201,11 @@ void SpectrumImageTab::buildUi() {
     bar->addSpacing(10);
     bar->addWidget(m_busy, 1);
     bar->addWidget(m_paletteBtn);
+    m_splitBtn = new QPushButton("Two views");
+    m_splitBtn->setCheckable(true);
+    m_splitBtn->setToolTip("Split the view in two: the colour mix on the left, one map (element or reference image) at full size on the right.\n"
+                           "Both zoom and pan together; a rectangle drawn on either gives the area spectrum.");
+    bar->addWidget(m_splitBtn);
     bar->addWidget(exportBtn);
     connect(exportBtn, &QToolButton::clicked, this, &SpectrumImageTab::exportMenu);
 
@@ -246,6 +265,7 @@ void SpectrumImageTab::buildUi() {
     m_quant->setMinimumHeight(90);
     m_quantNote = new QLabel;
     m_quantNote->setWordWrap(true);
+    m_quantNote->setTextFormat(Qt::RichText);
     m_quantNote->setStyleSheet(Theme::css("color:#8a98ad; font-size:8.5pt;"));
     // spectrum above, quantification below; drag the divider to give the table more room
     auto* quantBox = new QWidget;
@@ -282,8 +302,39 @@ void SpectrumImageTab::buildUi() {
             renderMix();
         });
     }
+    m_panel2 = new QWidget;
+    {
+        auto* v2 = new QVBoxLayout(m_panel2);
+        v2->setContentsMargins(0, 0, 0, 0);
+        v2->setSpacing(2);
+        auto* h2 = new QHBoxLayout;
+        h2->setContentsMargins(6, 2, 6, 0);
+        h2->addWidget(new QLabel("Right:"));
+        auto* pc = new PopupCombo;
+        m_rightCombo = pc;
+        m_rightCombo->setMaxVisibleItems(30);
+        m_rightCombo->setToolTip("Right panel: one map of this spectrum image at full size, or an image open in another tab");
+        pc->beforePopup = [this] { updateRight(); };
+        h2->addWidget(m_rightCombo, 1);
+        v2->addLayout(h2);
+        m_view2 = new ImageView;
+        v2->addWidget(m_view2, 1);
+        connect(m_rightCombo, &QComboBox::activated, this, [this](int i) {
+            const int v = m_rightCombo->itemData(i).toInt();
+            if (v <= -2) showRightExt(-v - 2); else showRight(v);
+        });
+        connect(m_view2, &ImageView::roiChanged, this, [this](const QRect& r) { if (m_view->roi() != r) m_view->setRoi(QRectF(r)); });
+        connect(m_view, &ImageView::roiChanged, this, [this](const QRect& r) { if (m_view2->roi() != r) m_view2->setRoi(QRectF(r)); });
+    }
+    m_viewSplit = new QSplitter(Qt::Horizontal);
+    m_viewSplit->addWidget(m_view);
+    m_viewSplit->addWidget(m_panel2);
+    m_panel2->hide();
+    connect(m_splitBtn, &QPushButton::toggled, this, [this](bool on) {
+        QMetaObject::invokeMethod(this, [this, on] { setSplit(on); }, Qt::QueuedConnection);  // GL show/hide outside the click
+    });
     auto* left = new QSplitter(Qt::Vertical);
-    left->addWidget(m_view);
+    left->addWidget(m_viewSplit);
     left->addWidget(profBox);
     left->setStretchFactor(0, 3);
     left->setStretchFactor(1, 1);
@@ -458,6 +509,32 @@ void SpectrumImageTab::setElement(int z, bool on) {
     scheduleMaps();
     emit elementsChanged();
 }
+
+void SpectrumImageTab::setElementLine(int z, const QString& line) {
+    for (Tile& t : m_tiles) {
+        if (!t.isElement || t.z != z) continue;
+        const Xray::Line l = EdsQuant::lineFor(z, line);
+        if (l.name == t.line) return;
+        t.line = l.name;
+        t.energy = l.energy;
+        t.levelsSet = false;
+        for (bool& b : t.modeSet) b = false;
+        refreshTiles();
+        updateSpectrumPlot();
+        scheduleMaps();
+        emit elementsChanged();
+        return;
+    }
+}
+
+std::map<int, QString> SpectrumImageTab::elementLines() const {
+    std::map<int, QString> m;
+    for (const Tile& t : m_tiles)
+        if (t.isElement && t.line != Xray::mainLine(t.z).name) m[t.z] = t.line;
+    return m;
+}
+
+double SpectrumImageTab::spectrumMaxKeV() const { return m_eds->offset + m_eds->dispersion * m_eds->channels; }
 
 // ---------------------------------------------------------------- palettes
 
@@ -830,7 +907,76 @@ QList<QPair<QString, QString>> SpectrumImageTab::properties() const {
     return p;
 }
 
+QString SpectrumImageTab::tileName(int i) const {
+    if (i < 0 || i >= int(m_tiles.size())) return {};
+    const Tile& t = m_tiles[size_t(i)];
+    if (!t.isElement) return t.raw ? t.raw->title : QString("Image %1").arg(i + 1);
+    return QString("%1 %2").arg(Xray::symbol(t.z), Xray::pretty(t.line));
+}
+
+void SpectrumImageTab::setSplit(bool on) {
+    {
+        const QSignalBlocker b(m_splitBtn);
+        m_splitBtn->setChecked(on);
+    }
+    if (on && ((m_right < 0 && !m_rightExt.image) || m_right >= int(m_tiles.size()))) {  // first element map, else the first image
+        m_right = 0;
+        for (int i = 0; i < int(m_tiles.size()); ++i) if (m_tiles[size_t(i)].isElement) { m_right = i; break; }
+    }
+    m_panel2->setVisible(on);
+    if (on) {
+        m_viewSplit->setSizes({1000, 1000});
+        updateRight();
+        m_view2->setRoi(QRectF(m_view->roi()));
+        QTimer::singleShot(0, this, [this] { m_view->zoomFit(); m_view2->zoomFit(); });
+    }
+}
+
+void SpectrumImageTab::showRightExt(int k) {
+    const auto ext = extSources(this);
+    if (k < 0 || k >= ext.size()) return;
+    m_rightExt = {ext[k].title, ext[k].image, ext[k].display};
+    m_right = -1;
+    updateRight();
+}
+
+void SpectrumImageTab::showRight(int tile) {
+    m_right = tile;
+    updateRight();
+}
+
+void SpectrumImageTab::updateRight() {
+    if (!m_rightCombo) return;
+    {   // list follows the tiles (elements added / removed)
+        const QSignalBlocker b(m_rightCombo);
+        m_rightCombo->clear();
+        for (int i = 0; i < int(m_tiles.size()); ++i) m_rightCombo->addItem(tileName(i), i);
+        const auto ext = extSources(this);
+        if (!ext.isEmpty()) m_rightCombo->insertSeparator(m_rightCombo->count());
+        for (int k = 0; k < ext.size(); ++k) m_rightCombo->addItem("Tab › " + ext[k].title, -k - 2);
+        if (m_right >= 0) m_rightCombo->setCurrentIndex(m_rightCombo->findData(m_right));
+        else m_rightCombo->setCurrentIndex(std::max(0, m_rightCombo->findText("Tab › " + m_rightExt.title)));
+    }
+    if (m_right == -1 && m_splitBtn->isChecked() && m_rightExt.image) {  // another tab's image
+        if (ImagePtr im = m_rightExt.image()) {
+            m_view2->setRgbOverride(QImage());
+            m_view2->setLegend({});
+            m_view2->setImage(im, m_rightExt.display ? m_rightExt.display() : DisplayParams{}, false);
+        }
+        return;
+    }
+    if (!m_splitBtn->isChecked() || m_right < 0 || m_right >= int(m_tiles.size())) return;
+    const Tile& t = m_tiles[size_t(m_right)];
+    if (!t.shown) return;
+    const bool first = !m_view2->image();
+    m_view2->setImage(t.shown, t.disp, !first);
+    m_view2->setRgbOverride(tintedImage(*t.shown, t.disp, t.color, !t.isElement));  // same colours as its tile
+    m_view2->setLegend(t.isElement ? QList<QPair<QString, QColor>>{{QString("%1 — %2").arg(tileName(m_right), modeUnit()), t.color}}
+                                   : QList<QPair<QString, QColor>>{});
+}
+
 void SpectrumImageTab::renderMix() {
+    updateRight();
     const int W = m_eds->width, H = m_eds->height;
     if (W <= 0) return;
     std::vector<float> acc(size_t(W) * H * 3, 0.f), vsum(size_t(W) * H, 0.f), vmax(size_t(W) * H, 0.f);
@@ -930,8 +1076,9 @@ void SpectrumImageTab::updateSpectrumPlot() {
 
 void SpectrumImageTab::quantWhole() {
     std::vector<int> zs;
-    for (auto& t : m_tiles) if (t.isElement) zs.push_back(t.z);
-    m_qWhole = m_sum.empty() ? EdsQuant::Output{} : EdsQuant::quantify(m_sum, m_eds->dispersion, m_eds->offset, zs, m_qs);
+    std::vector<QString> lines;
+    for (auto& t : m_tiles) if (t.isElement) { zs.push_back(t.z); lines.push_back(t.line); }
+    m_qWhole = m_sum.empty() ? EdsQuant::Output{} : EdsQuant::quantify(m_sum, m_eds->dispersion, m_eds->offset, zs, m_qs, lines);
 }
 
 void SpectrumImageTab::setQuantSettings(const EdsQuant::Settings& s) {
@@ -948,11 +1095,13 @@ void SpectrumImageTab::updateQuantTable() {
     const std::vector<double>& spec = m_area.empty() ? m_sum : m_area;
     std::vector<const Tile*> els;
     std::vector<int> zs;
-    for (auto& t : m_tiles) if (t.isElement) { els.push_back(&t); zs.push_back(t.z); }
+    std::vector<QString> lines;
+    for (auto& t : m_tiles) if (t.isElement) { els.push_back(&t); zs.push_back(t.z); lines.push_back(t.line); }
     const bool firstFill = m_quant->rowCount() == 0;
     m_quant->setRowCount(int(els.size()));
     if (spec.empty()) return;
-    EdsQuant::Output q = m_area.empty() ? m_qWhole : EdsQuant::quantify(spec, m_eds->dispersion, m_eds->offset, zs, m_qs);
+    EdsQuant::Output q = m_area.empty() ? m_qWhole : EdsQuant::quantify(spec, m_eds->dispersion, m_eds->offset, zs, m_qs, lines);
+    const auto ovl = EdsQuant::overlaps(zs, lines, spectrumMaxKeV());
     for (size_t k = 0; k < els.size(); ++k) {
         const EdsQuant::Result* r = nullptr;
         for (auto& x : q.results) if (x.z == els[k]->z) r = &x;
@@ -964,7 +1113,13 @@ void SpectrumImageTab::updateQuantTable() {
         };
         cell(0, Xray::symbol(els[k]->z), els[k]->color);
         QString line = r && r->line.size() == 1 ? r->line + " family" : Xray::pretty(els[k]->line);
-        cell(1, QString("%1  %2 keV").arg(line).arg(els[k]->energy, 0, 'f', 3));
+        QStringList hit;
+        for (const auto& o : ovl) if (o.z == els[k]->z) hit << EdsQuant::describe(o);
+        cell(1, QString("%1  %2 keV%3").arg(line).arg(els[k]->energy, 0, 'f', 3).arg(hit.isEmpty() ? QString() : QString("  ⚠")),
+             hit.isEmpty() ? Theme::text() : QColor(255, 179, 71));
+        if (!hit.isEmpty())
+            m_quant->item(int(k), 1)->setToolTip("Possible X-ray line overlap:\n" + hit.join("\n") +
+                                                 "\nRight-click the element in the periodic table to choose another line, or use the optimized fit.");
         cell(2, r ? QString::number(r->net, 'f', 0) : "—");
         cell(3, r ? QString::number(r->wt, 'f', 2) : "—");
         cell(4, r ? QString::number(r->at, 'f', 2) : "—");
@@ -977,9 +1132,9 @@ void SpectrumImageTab::updateQuantTable() {
                     EdsQuant::xsModelNames()[m_qs.xsModel],
                     m_qs.absorption ? QString("absorption corr. %1 nm, ρ %2 g/cm³").arg(m_qs.thicknessNm).arg(q.density, 0, 'f', 2) : "no absorption corr."};
     if (firstFill) Theme::autofitColumns(m_quant);  // after that, keep the user's column widths
-    m_quantNote->setText(QString("%1 — %2 counts · %3. ± = 2σ counting error. Standardless, semi-quantitative.")
+    m_quantNote->setText(EdsQuant::noteHtml(QString("%1 — %2 counts · %3. ± = 2σ counting error. Standardless, semi-quantitative.")
                              .arg(m_area.empty() ? "Whole map" : QString("Area %1 × %2 px").arg(m_areaRoi.width()).arg(m_areaRoi.height()))
-                             .arg(total, 0, 'f', 0).arg(how.join(" · ")));
+                             .arg(total, 0, 'f', 0).arg(how.join(" · ")), ovl, m_qs.fit));
     // background / fit curves on the spectrum
     std::vector<XYPlot::Series> ser = m_spec->series();
     ser.erase(std::remove_if(ser.begin(), ser.end(), [](const XYPlot::Series& x) { return x.label == "Background" || x.label == "Fit"; }), ser.end());

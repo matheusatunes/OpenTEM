@@ -156,6 +156,17 @@ void XYPlot::paintEvent(QPaintEvent*) {
     p.restore();
 
     p.setClipRect(r);
+    for (const Band& b : m_bands) {  // shaded windows (behind everything)
+        const double xa = tx(std::min(b.a, b.b)), xb = tx(std::max(b.a, b.b));
+        if (xb < r.left() || xa > r.right()) continue;
+        QColor c = b.color;
+        c.setAlpha(m_light ? 45 : 55);
+        p.fillRect(QRectF(QPointF(xa, r.top()), QPointF(xb, r.bottom())), c);
+        if (!b.label.isEmpty()) {
+            p.setPen(m_light ? b.color.darker(160) : b.color.lighter(130));
+            p.drawText(QRectF(xa + 2, r.top() + 3, std::max(30.0, xb - xa), 14), Qt::AlignLeft | Qt::AlignTop, b.label);
+        }
+    }
     // element markers (behind data)
     std::vector<QRectF> usedLabels;
     for (const Marker& m : m_markers) {
@@ -498,13 +509,24 @@ void SpectrumView::setSpectrum(SpectrumPtr s) {
 }
 
 void SpectrumView::setElement(int z, bool on) {
-    if (on) m_elements.insert(z); else m_elements.erase(z);
+    if (on) m_elements.insert(z); else { m_elements.erase(z); m_lines.erase(z); }
     updateMarkers();
     emit elementsChanged();
 }
 
+void SpectrumView::setElementLine(int z, const QString& line) {
+    if (line.isEmpty() || line == Xray::mainLine(z).name) m_lines.erase(z); else m_lines[z] = line;
+    updateQuant();
+    emit elementsChanged();
+}
+
+double SpectrumView::spectrumMaxKeV() const {
+    return m_spec ? m_spec->energy(int(m_spec->counts.size()) - 1) : 20.0;
+}
+
 void SpectrumView::clearElements() {
     m_elements.clear();
+    m_lines.clear();
     updateMarkers();
     emit elementsChanged();
 }
@@ -531,7 +553,10 @@ void SpectrumView::updateQuant() {
         return;
     }
     std::vector<int> zs(m_elements.begin(), m_elements.end());
-    auto q = EdsQuant::quantify(m_spec->counts, m_spec->dispersion, m_spec->offset, zs, m_qs);
+    std::vector<QString> lines;
+    for (int z : zs) { auto it = m_lines.find(z); lines.push_back(it == m_lines.end() ? QString() : it->second); }
+    auto q = EdsQuant::quantify(m_spec->counts, m_spec->dispersion, m_spec->offset, zs, m_qs, lines);
+    const auto ovl = EdsQuant::overlaps(zs, lines, spectrumMaxKeV());
     const bool firstFill = m_table->rowCount() == 0;
     m_table->setRowCount(int(q.results.size()));
     int k = 0;
@@ -539,9 +564,17 @@ void SpectrumView::updateQuant() {
         QColor c = Xray::colorFor(int(std::distance(m_elements.begin(), m_elements.find(r.z))));
         QStringList vals{Xray::symbol(r.z), (r.line.size() == 1 ? r.line + " family" : Xray::pretty(r.line)) + QString("  %1 keV").arg(r.energy, 0, 'f', 3),
                          QString::number(r.net, 'f', 0), QString::number(r.wt, 'f', 2), QString::number(r.at, 'f', 2), QString::number(r.atErr, 'f', 2)};
+        QStringList hit;
+        for (const auto& o : ovl) if (o.z == r.z) hit << EdsQuant::describe(o);
+        if (!hit.isEmpty()) vals[1] += "  ⚠";
         for (int col = 0; col < 6; ++col) {
             auto* it = new QTableWidgetItem(vals[col]);
             if (col == 0) it->setForeground(c);
+            if (col == 1 && !hit.isEmpty()) {
+                it->setForeground(QColor(255, 179, 71));
+                it->setToolTip("Possible X-ray line overlap:\n" + hit.join("\n") +
+                               "\nRight-click the element in the periodic table to choose another line, or use the optimized fit.");
+            }
             it->setTextAlignment(col <= 1 ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignRight | Qt::AlignVCenter);
             m_table->setItem(k, col, it);
         }
@@ -549,10 +582,12 @@ void SpectrumView::updateQuant() {
     }
     if (firstFill) Theme::autofitColumns(m_table);
     m_table->show();
-    m_note->setText(QString("%1 · %2 · %3 · %4. ± = 2σ counting error. Standardless, semi-quantitative.")
+    m_note->setTextFormat(Qt::RichText);
+    m_note->setText(EdsQuant::noteHtml(QString("%1 · %2 · %3 · %4. ± = 2σ counting error. Standardless, semi-quantitative.")
                         .arg(EdsQuant::bgModelNames()[m_qs.bgModel], m_qs.fit ? QString("optimized fit") : QString("windows %1×FWHM").arg(m_qs.window),
                              EdsQuant::xsModelNames()[m_qs.xsModel],
-                             m_qs.absorption ? QString("absorption corr. %1 nm, ρ %2 g/cm³").arg(m_qs.thicknessNm).arg(q.density, 0, 'f', 2) : QString("no absorption corr.")));
+                             m_qs.absorption ? QString("absorption corr. %1 nm, ρ %2 g/cm³").arg(m_qs.thicknessNm).arg(q.density, 0, 'f', 2) : QString("no absorption corr.")),
+                    ovl, m_qs.fit));
     m_note->show();
     std::vector<double> xs(m_spec->counts.size());
     for (size_t i = 0; i < xs.size(); ++i) xs[i] = m_spec->energy(int(i));
